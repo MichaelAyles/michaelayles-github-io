@@ -15,17 +15,21 @@ import GeForceChat from '@/components/blog/GeForceChat';
   - dates: this post a day after the two supporting posts so it leads the feed
 */}
 
-The GeForce2 MX came out in 2000. It has no programmable shaders, no CUDA, and no floating point anywhere a program can reach. It was built to draw textured triangles for Quake III. It has 32 MB of memory and a pixel pipeline that can multiply two bytes together and add the result to two other bytes multiplied together. That's about it.
+I've a habit of getting things running in [unlikely ways](/blog/on-chip-llm-kv260/) and [unlikely places](/blog/kidoom/). So went on ebay for a geforce 2, sorted by low to high, then hit buy.
+
+The NVidia GeForce2 was my first GPU, it's been a while, but from what I recall, it went in a custom built machine with an Athlon XP 1700+, the card came out a couple of years before I built my machine and was already superceded by the GF4ti, but the GF2 was mine and I loved what it enabled me to do.
+
+The NV11 silicon is absolutely pants compared to modern chips, it has no programmable shaders, no CUDA, and no floating point anywhere a program can reach. It was built to draw textured triangles for Quake III. It has 32 MB of memory and a pixel pipeline that can multiply two bytes together and add the result to two other bytes multiplied together.
 
 So obviously I've made it run a language model.
-
-Not "the CPU runs the model and the GPU draws the text". Every multiply, every sum, every exp, rsqrt and argmax of a 32M-parameter chat model happens inside the card's 3D engine. The host does what a driver would do: it sends command streams, and it reads back one 32-bit word per token, the id of the next token. And there isn't even a PC. The card is soldered to a carrier board and driven by an FPGA and a Teensy, which is its own story, coming in a separate post.
 
 ![The GeForce2 MX on its carrier board, the Teensy at the front left, and behind it a monitor showing the card's video memory mid-answer: the model's working set, scanned out raw](./rig-hero.jpg)
 
 ## Talk to it
 
-This is a real connection to the card on my desk. Your question goes through a Cloudflare tunnel into a queue, and when it's your turn the model on the GeForce answers it token by token. The picture is the card's video memory, live: not a visualisation, the actual bytes the model is working on, scanned out raw. If the dot is red, the rig is off, which is most of the time. It's a 26 year old graphics card on a hand-soldered board, I don't leave it running overnight.
+This is a real connection to the card on my desk. Your question goes through a Cloudflare tunnel into a queue, and when it's your turn the model on the GeForce answers it token by token.
+
+The picture is the card's live video memory, live. Turns out you can point the framebuffer at whatever address space in the VRAM you want, so you're looking at the KV growing in realtime.
 
 <GeForceChat client:visible />
 
@@ -36,15 +40,33 @@ This is a real connection to the card on my desk. Your question goes through a C
   title="GeForce2 MX live" allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen></iframe>
 */}
 
-{/* TODO (video): the YouTube live stream embed goes here (or as the widget's video toggle). Until then, a recorded clip of a full answer with the memory view: `/media/geforce2-llm/answer.mp4` or a YouTube video id. */}
-
-The model answering right now is our own 28M-parameter Q&A model (more on it below), sampling at temperature 0.7, at 3 to 5 tokens a second per answer. Expect confident nonsense. It knows 9 times 3 is 27 and that bees make honey, and it will also tell you that 7 plus 5 equals 22.
+The model answering right now is a custom 28M-parameter Q&A model (more on it below), sampling at temperature 0.7, at 3 to 5 tokens a second per answer. Expect confident nonsense. It knows 9 times 3 is 27 and that bees make honey, and it will also tell you that 7 plus 5 equals 22.
 
 ## Why
 
-Because everyone says GPUs are for AI now, and I wanted to know how far back that's true. The modern answer is shaders and tensor cores. The GeForce2 has neither. What it has is the fixed-function pipeline: two texture units, a block called the register combiners, a blender, and the ability to render into its own memory. If you squint, that's a very small, very strange vector processor that can only be programmed by drawing rectangles.
+Why not. I just thought it would be funny, I purposefully chose the GF2 for nostalgia, and because it doesn't have CUDA or programmable shaders. What it has is the fixed-function pipeline: two texture units, a block called the register combiners, a blender, and the ability to render into its own memory. Sounds feasible then.
 
-The question was whether you can squint hard enough.
+## How
+
+I'll try and no go on too much here, but the card I got was AGP, which electrically is a superset of PCI, so at least I could fall back on a known protocol if needs be.
+
+I needed to work out how to connect it to a PC that wasn't an AGP compatible motherboard that's 20+ years old, so I dug out my old [Altera DE0 Nano](https://www.terasic.com.tw/cgi-bin/page/archive.pl?No=593), with a Cyclone IV which was released around 2010. It is perfect for this application, since it speaks 3v3 natively, has a built in debug interface, and has 2x rows of connectors that will perfectly straddle the AGP bus connector.
+
+The next requirement was power. AGP requires 12v, 5v and 3v3. I'm not worried about 12V@1A, but the worst rail is 3v3 at up to 6A. So beyond the already necessary interface board, I needed 2x SMPS on there with a bit of grunt behind them, no settling for a LMS1117 here!
+
+I originally opted for a [TPS563201](https://www.circuitsnips.com/circuit/tps563201-buck-converter) based circuit for both, rather than an expensive module, but swapped it out for a TPS565208 at the last minute.
+
+I experimented with AI generated circuit boards, using [Silixon.io](https://silixon.io) and [copperpilot.ai](https://copperpilot.ai), referring to the library of subcircuits on one of my other side projects [circuitsnips.com](https://www.circuitsnips.com). Both appear to use freerouting under the hood, which did some pretty goofy stuff, like route all 4x pins in one side of a resistor array for pull downs to their own via to the internal ground plane. It was able to get the board to around 90% routed targeting JLCPCB's economy PCBA service.
+
+I will be writing about my experience with the various ai-eda services soon, as I've tried a number of them on everything from a 2 layer board, even having a crack at a 10 layer, multi bga board with a sliding scale of success. Short answer, for basic boards, use silixon and you're golden. If you're building a much more complex board, use something like copperpilot to do the boring stuff, read datasheets and generate/validate footprints, make sure every item on the bom is on lcsc and matches their footprints.
+
+If this was a product I was selling, it absolutely would not go out in the state it's in. but, for this application, good enough is good enough.
+
+Where was I, hardware architecture. The AGP slot card edge connector is funky if you've never seen it before, it's 2mm pitch, but staggered top and bottom, which made the design of the pcb for me. Since the sockets are unobtanium short of buying an old mobo and scavenging it, I had one of the AI's make a slot for me that matches the footprint, so a 90deg fillet on the broad part of the pin provides electrical and mechanical connection. Do this on both sides of the GPU and the carrier itself and you'll have both a stiff neck, and a working AGP connection in 2026.
+
+The carrier mounts on the DE0 Nano using it's pin headers, sort of like an RPI Hat. The intention was to stream text back and forth using the DE0-Nano's usb port, which unfortunately turned out to be JTAG only and mega slow (my daily driver is a segger jlink with serial emulation, I just assume everything can do it too). So I had the foresight to wire up a 10pin header to the FPGA for debug purposes, which I connected to a [teensy 4.1](https://www.pjrc.com/store/teensy41.html) with it's 600mhz arm cortex m7, and 3v3 native signalling, and direct usb into the i.MX RT 1062 , that gave us a fat enough pipe to drive this puppy.
+
+Finally, on bringup, I actually used the boundary scan element of JTAG to check for shorts before powering it all up, which found only 1 short between 2x address lines, which I think isn't bad.
 
 ## What the card actually gives you
 
