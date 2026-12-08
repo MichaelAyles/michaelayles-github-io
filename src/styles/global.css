@@ -348,10 +348,3 @@ img {
   border-bottom: 1px solid var(--border);
   padding-bottom: 1rem;
 }
-
-/* abbreviations: hover for the expansion */
-abbr[title] {
-  text-decoration: underline dotted;
-  text-underline-offset: 0.15em;
-  cursor: help;
-}

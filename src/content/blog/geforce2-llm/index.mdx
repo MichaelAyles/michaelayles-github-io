@@ -7,6 +7,9 @@ draft: true
 ---
 
 import GeForceChat from '@/components/blog/GeForceChat';
+import T, { GlossaryStyles } from '@/components/blog/Term';
+
+<GlossaryStyles />
 
 {/* DRAFT CHECKLIST before draft: false
   - every TODO below resolved (search "TODO")
@@ -17,7 +20,7 @@ import GeForceChat from '@/components/blog/GeForceChat';
 
 The NVIDIA GeForce2 was my first GPU. It's been a while, but from what I recall it went in a custom-built machine with an Athlon XP 1700+. The card came out a couple of years before I built my machine and was already superseded by the GeForce4 Ti, but the GF2 was mine and I loved it at the time.
 
-The [NV11](https://en.wikipedia.org/wiki/GeForce_2_series) silicon is absolutely pants compared to modern chips. It has no programmable shaders, no CUDA, and no floating point anywhere a program can reach. It was built to draw textured triangles for Quake III. It has 32 MB of memory and a pixel pipeline that can multiply two bytes together and add the result to two other bytes multiplied together.
+The [NV11](https://en.wikipedia.org/wiki/GeForce_2_series) silicon is absolutely pants compared to modern chips. It has no programmable <T id="shader">shaders</T>, no <T id="cuda">CUDA</T>, and no floating point anywhere a program can reach. It was built to draw textured triangles for Quake III. It has 32 MB of memory and a pixel pipeline that can multiply two bytes together and add the result to two other bytes multiplied together.
 
 So obviously I've made it run a language model.
 
@@ -25,9 +28,9 @@ So obviously I've made it run a language model.
 
 ## Talk to it
 
-This is a real connection to the card on my desk. Your question goes through a Cloudflare tunnel into a queue, and when it's your turn the model on the GeForce answers it token by token.
+This is a real connection to the card on my desk. Your question goes through a Cloudflare <T id="tunnel">tunnel</T> into a queue, and when it's your turn the model on the GeForce answers it token by token.
 
-The picture is the card's live video memory. It turns out you can point the framebuffer at whatever address in VRAM you want, so you're looking at the KV cache growing in real time. The VGA output gets converted to HDMI, and then captured using a cheap HDMI capture card by the serving PC.
+The picture is the card's live video memory. It turns out you can point the framebuffer at whatever address in <T id="vram">VRAM</T> you want, so you're looking at the <T id="kv">KV cache</T> growing in real time. The VGA output gets converted to HDMI, and then captured using a cheap HDMI capture card by the serving PC.
 
 <GeForceChat client:visible />
 
@@ -38,49 +41,49 @@ The picture is the card's live video memory. It turns out you can point the fram
   title="GeForce2 MX live" allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen></iframe>
 */}
 
-The model answering right now is a custom 28M-parameter Q&A model (more on it below), sampling at temperature 0.7, at 3 to 5 tokens a second per answer. Expect confident nonsense. It knows 9 times 3 is 27 and that bees make honey, and it will also tell you that 7 plus 5 equals 22.
+The model answering right now is a custom 28M-parameter Q&A model (more on it below), sampling at <T id="temperature">temperature</T> 0.7, at 3 to 5 tokens a second per answer. Expect confident nonsense. It knows 9 times 3 is 27 and that bees make honey, and it will also tell you that 7 plus 5 equals 22.
 
 ## Why
 
-Why not? I just thought it would be funny. I purposefully chose the GF2 for nostalgia, and because it doesn't have CUDA or programmable shaders. What it has is the fixed-function pipeline: two texture units, a block called the register combiners, a blender, and the ability to render into its own memory. Sounds feasible then.
+Why not? I just thought it would be funny. I purposefully chose the GF2 for nostalgia, and because it doesn't have CUDA or programmable shaders. What it has is the fixed-function pipeline: two texture units, a block called the <T id="combiners">register combiners</T>, a blender, and the ability to render into its own memory. Sounds feasible then.
 
 ## How
 
-I'll try not to go on too much here, but the card I got was AGP, which electrically is a superset of PCI, so at least I could fall back on a known protocol if need be.
+I'll try not to go on too much here, but the card I got was <T id="agp">AGP</T>, which electrically is a superset of <T id="pci">PCI</T>, so at least I could fall back on a known protocol if need be.
 
 I needed to work out how to connect it to a PC that wasn't built around an AGP-compatible motherboard that's 20+ years old, so I dug out my old [Altera DE0-Nano](https://www.terasic.com.tw/cgi-bin/page/archive.pl?No=593), with a Cyclone IV, which was released around 2010. It's perfect for this application, since it speaks 3.3 V natively, has a built-in debug interface, and has two rows of connectors that will perfectly straddle the AGP bus connector.
 
-The next requirement was power. AGP requires 12 V, 5 V and 3.3 V. I'm not worried about 12 V at 1 A, but the worst rail is 3.3 V at up to 6 A. So beyond the already necessary interface board, I needed two SMPSs on there with a bit of grunt behind them, no settling for an LM1117 here!
+The next requirement was power. AGP requires 12 V, 5 V and 3.3 V. I'm not worried about 12 V at 1 A, but the worst rail is 3.3 V at up to 6 A. So beyond the already necessary interface board, I needed two <T id="smps">SMPSs</T> on there with a bit of grunt behind them, no settling for an LM1117 here!
 
 I originally opted for a [TPS563201](https://www.circuitsnips.com/circuit/tps563201-buck-converter) based circuit for both, rather than an expensive module, but swapped it out for a TPS565208 at the last minute.
 
-I experimented with AI-generated circuit boards, using [Silixon.io](https://silixon.io) and [copperpilot.ai](https://copperpilot.ai), referring to the library of subcircuits on one of my other side projects, [circuitsnips.com](https://www.circuitsnips.com). Both appear to use Freerouting under the hood, which did some pretty goofy stuff, like routing all four pins on one side of a pull-down resistor array to their own vias to the internal ground plane. They were able to get the board to around 90% routed targeting JLCPCB's economy PCBA service.
+I experimented with AI-generated circuit boards, using [Silixon.io](https://silixon.io) and [copperpilot.ai](https://copperpilot.ai), referring to the library of subcircuits on one of my other side projects, [circuitsnips.com](https://www.circuitsnips.com). Both appear to use Freerouting under the hood, which did some pretty goofy stuff, like routing all four pins on one side of a pull-down resistor array to their own vias to the internal ground plane. They were able to get the board to around 90% routed targeting JLCPCB's economy <T id="pcba">PCBA</T> service.
 
-I will be writing about my experience with the various AI EDA services soon, as I've tried a number of them on everything from a 2-layer board to a 10-layer, multi-BGA board, with a sliding scale of success. Short answer: for basic boards, use Silixon and you're golden. If you're building a much more complex board, use something like CopperPilot to do the boring stuff: read datasheets, generate and validate footprints, and make sure every item on the BOM is on LCSC and matches their footprints.
+I will be writing about my experience with the various AI <T id="eda">EDA</T> services soon, as I've tried a number of them on everything from a 2-layer board to a 10-layer, multi-<T id="bga">BGA</T> board, with a sliding scale of success. Short answer: for basic boards, use Silixon and you're golden. If you're building a much more complex board, use something like CopperPilot to do the boring stuff: read datasheets, generate and validate footprints, and make sure every item on the <T id="bom">BOM</T> is on <T id="lcsc">LCSC</T> and matches their footprints.
 
 If this was a product I was selling, it absolutely would not go out in the state it's in. But for this application, good enough is good enough.
 
 Where was I? Hardware architecture. The [AGP card-edge connector](https://en.wikipedia.org/wiki/Accelerated_Graphics_Port) is funky if you've never seen it before: it's 2 mm pitch, but staggered top and bottom, which made the design of the PCB for me. Since the sockets are unobtainium short of buying an old mobo and scavenging one, I had one of the AIs make a slot for me that matches the footprint, so a 90° fillet on the broad part of the pin provides electrical and mechanical connection. Do this on both sides of the GPU and the carrier itself and you'll have both a stiff neck, and a working AGP connection in 2026.
 
-The carrier mounts on the DE0-Nano using its pin headers, sort of like a Raspberry Pi HAT. The intention was to stream text back and forth using the DE0-Nano's USB port, which unfortunately turned out to be [JTAG](https://en.wikipedia.org/wiki/JTAG) only and mega slow (my daily driver is a SEGGER J-Link with serial emulation, and I just assume everything can do it too). Luckily I'd had the foresight to wire up a 10-pin header to the FPGA for debug purposes, which I connected to a [Teensy 4.1](https://www.pjrc.com/store/teensy41.html). With its 600 MHz Arm Cortex-M7, native 3.3 V signalling, and USB straight into the i.MX RT1062, that gave us a fat enough pipe to drive this puppy.
+The carrier mounts on the DE0-Nano using its pin headers, sort of like a Raspberry Pi HAT. The intention was to stream text back and forth using the DE0-Nano's USB port, which unfortunately turned out to be [JTAG](https://en.wikipedia.org/wiki/JTAG) only and mega slow (my daily driver is a SEGGER J-Link with serial emulation, and I just assume everything can do it too). Luckily I'd had the foresight to wire up a 10-pin header to the <T id="fpga">FPGA</T> for debug purposes, which I connected to a [Teensy 4.1](https://www.pjrc.com/store/teensy41.html). With its 600 MHz Arm Cortex-M7, native 3.3 V signalling, and USB straight into the i.MX RT1062, that gave us a fat enough pipe to drive this puppy.
 
 Finally, on bring-up, I actually used JTAG boundary scan to check for shorts before powering it all up. It found only one short, between two address lines, which I think isn't bad.
 
 ## Saying hello
 
-Before the Teensy turned up, everything went through the DE0-Nano's USB-Blaster. The PC shifts a request into the FPGA over JTAG, the FPGA runs it as a PCI cycle, and the answer gets shifted back out. Slow, but it works. The PCI host in the FPGA is about as basic as they come: one data phase per transaction, and it parks the bus. I was a bit worried that was too naive, and that the card would get bored and time out waiting for me.
+Before the Teensy turned up, everything went through the DE0-Nano's <T id="usbblaster">USB-Blaster</T>. The PC shifts a request into the FPGA over JTAG, the FPGA runs it as a PCI cycle, and the answer gets shifted back out. Slow, but it works. The PCI host in the FPGA is about as basic as they come: one data phase per transaction, and it parks the bus. I was a bit worried that was too naive, and that the card would get bored and time out waiting for me.
 
-It didn't. The very first config read came back `0x011010DE`. That's vendor 0x10DE, NVIDIA, and device 0x0110, GeForce2 MX. First go. Then the first register behind BAR0, `PMC_BOOT_0`, read `0x011000A1`, so an NV11, revision A1. Even the subsystem ID matched the silkscreen: MSI 0x8816.
+It didn't. The very first config read came back `0x011010DE`. That's vendor 0x10DE, NVIDIA, and device 0x0110, GeForce2 MX. First go. Then the first register behind <T id="bar">BAR0</T>, `PMC_BOOT_0`, read `0x011000A1`, so an NV11, revision A1. Even the subsystem ID matched the silkscreen: MSI 0x8816.
 
-The video BIOS was less friendly. Every read of the ROM window came back "retry", forever. The ROM is slow, so the card does a PCI delayed transaction: it tells you to retry, goes off and fetches the data, then holds onto it until you come back for it. The catch is that if you take longer than about 1 ms to come back, the card is allowed to bin it. My retries were coming from the PC over JTAG, about 3 ms apart. So the card fetched, binned, fetched, binned, and we went round in circles. Getting the FPGA to retry the cycle itself a couple of clocks later sorted it, and out came 64 KB of "NVIDIA GeForce2 MX VGA BIOS, Version 3.11.00.08.00".
+The <T id="vbios">video BIOS</T> was less friendly. Every read of the ROM window came back "retry", forever. The ROM is slow, so the card does a PCI <T id="delayedtx">delayed transaction</T>: it tells you to retry, goes off and fetches the data, then holds onto it until you come back for it. The catch is that if you take longer than about 1 ms to come back, the card is allowed to bin it. My retries were coming from the PC over JTAG, about 3 ms apart. So the card fetched, binned, fetched, binned, and we went round in circles. Getting the FPGA to retry the cycle itself a couple of clocks later sorted it, and out came 64 KB of "NVIDIA GeForce2 MX VGA BIOS, Version 3.11.00.08.00".
 
-That's where JTAG ran out of road. It's fine for poking registers, but it tops out at about 15,000 writes a second, and a language model means pushing tens of megabytes of weights and a few thousand draw commands per token. So the Teensy 4.1 went on the 10-pin debug header. It talks to the PC over USB 2.0 high speed, and to the FPGA over a 4-bit clocked link I made up for the job. The four data pins are consecutive bits of one GPIO port, so a single store puts a nibble, a valid flag and a clock edge on the wire at once, and the FPGA samples the pins at 133 MHz and picks the data up just after the clock changes, so skew between the wires doesn't matter. Commands go over in small frames with a checksum, bad ones get dropped rather than turned into bus cycles, and reads come back on the same wires with a ready handshake. With burst frames (one address, then 9 nibbles per 32-bit word including a check nibble) it moves about **two million writes a second**, more than a hundred times what JTAG managed, which is enough to drive this puppy.
+That's where JTAG ran out of road. It's fine for poking registers, but it tops out at about 15,000 writes a second, and a language model means pushing tens of megabytes of weights and a few thousand draw commands per token. So the Teensy 4.1 went on the 10-pin debug header. It talks to the PC over USB 2.0 high speed, and to the FPGA over a 4-bit clocked link I made up for the job. The four data pins are consecutive bits of one <T id="gpio">GPIO</T> port, so a single store puts a nibble, a valid flag and a clock edge on the wire at once, and the FPGA samples the pins at 133 MHz and picks the data up just after the clock changes, so skew between the wires doesn't matter. Commands go over in small frames with a checksum, bad ones get dropped rather than turned into bus cycles, and reads come back on the same wires with a ready handshake. With burst frames (one address, then 9 nibbles per 32-bit word including a check nibble) it moves about **two million writes a second**, more than a hundred times what JTAG managed, which is enough to drive this puppy.
 
 ## POST, or waking up a graphics card without a PC
 
-A graphics card straight out of reset is useless. Its memory controller and clocks are set up by its own video BIOS, which is x86 real-mode code that the PC's BIOS runs at boot. There's no x86 here, so the VBIOS runs in an emulator inside a fake PC (interrupt table, PCI BIOS calls, a timer tied to the real clock), and every access it makes to the VGA ports or the card's memory gets forwarded to the real card.
+A graphics card straight out of reset is useless. Its memory controller and clocks are set up by its own video BIOS, which is x86 <T id="realmode">real-mode</T> code that the PC's BIOS runs at boot. There's no x86 here, so the VBIOS runs in an emulator inside a fake PC (interrupt table, PCI BIOS calls, a timer tied to the real clock), and every access it makes to the VGA ports or the card's memory gets forwarded to the real card.
 
-The first full <abbr title="power-on self-test">POST</abbr>, emulator on the PC and everything over JTAG, took **766 seconds**. That's two and a half million card accesses, most of them the BIOS clearing video memory. The last ten minutes were spent waiting for vertical retrace, polling a status port every 1.7 ms for a pulse that's only 60 µs long. You can imagine how well that went.
+The first full <T id="post">POST</T>, emulator on the PC and everything over JTAG, took **766 seconds**. That's two and a half million card accesses, most of them the BIOS clearing video memory. The last ten minutes were spent waiting for <T id="retrace">vertical retrace</T>, polling a status port every 1.7 ms for a pulse that's only 60 µs long. You can imagine how well that went.
 
 | POST | Time |
 |---|---|
@@ -88,13 +91,13 @@ The first full <abbr title="power-on self-test">POST</abbr>, emulator on the PC 
 | Teensy link, emulator on the PC | 82 s, later 65 s |
 | Emulator on the Teensy | **8.5 s** |
 
-The last step moved the whole emulator onto the Teensy: x86emu from the X.Org server, plus a C port of the fake PC. Before I let it anywhere near the card, I had the same C code replay a recorded POST on the PC, and all 2,700,887 accesses matched. On the rig it worked first time, and printed "Hello from the Teensy" through the BIOS's own text output.
+The last step moved the whole emulator onto the Teensy: <T id="x86emu">x86emu</T> from the X.Org server, plus a C port of the fake PC. Before I let it anywhere near the card, I had the same C code replay a recorded POST on the PC, and all 2,700,887 accesses matched. On the rig it worked first time, and printed "Hello from the Teensy" through the BIOS's own text output.
 
 ## Doom
 
 At this point I had a 600 MHz Cortex-M7 and a link that can push two million 32-bit writes a second into a graphics card. Doom ran on a 386. It would have been rude not to.
 
-The first version ran Doom on the Teensy itself (doomgeneric, with the shareware WAD read straight out of flash) and used the GeForce as a very expensive framebuffer, at about 61 to 69 fps. Later, once the 3D engine was working for the language model, I gave it a proper renderer. It still walks Doom's BSP on the Teensy, but walls, floors, ceilings, sky and sprites go to the card as textured polygons, and Doom's lighting is done with the card's palettes. That drew the attract demo on its first go, at about **70 fps**, sending roughly a tenth of the data the software renderer did.
+The first version ran Doom on the Teensy itself (<T id="doomgeneric">doomgeneric</T>, with the shareware <T id="wad">WAD</T> read straight out of flash) and used the GeForce as a very expensive framebuffer, at about 61 to 69 fps. Later, once the 3D engine was working for the language model, I gave it a proper renderer. It still walks Doom's <T id="bsp">BSP</T> on the Teensy, but walls, floors, ceilings, sky and sprites go to the card as textured polygons, and Doom's lighting is done with the card's palettes. That drew the attract demo on its first go, at about **70 fps**, sending roughly a tenth of the data the software renderer did.
 
 ![Doom on the monitor, drawn by the GeForce2 MX's own 3D engine at 70 fps, with the card and the Teensy on the carrier board in front](./doom-rig.jpg)
 
@@ -102,7 +105,7 @@ Anyway. Language models.
 
 ## What the card can actually do
 
-Everything is bytes. A texel is four 8-bit channels. The register combiners take up to four inputs per stage, each optionally remapped (`u`, `2u - 255`, `u - 128` and a few others), and give you `A·B`, `C·D`, `A·B + C·D`, or a three-way dot product. There are two general stages and a final one. The blender can add, subtract, or take the MIN or MAX against what's already in memory. Textures can be paletted, so an 8-bit index looks up a 256-entry table. And a render target is just an address in VRAM, same as a texture, so anything you draw in one pass can be read as a texture in the next. That last one is what makes the whole thing possible.
+Everything is bytes. A <T id="texel">texel</T> is four 8-bit channels. The register combiners take up to four inputs per stage, each optionally remapped (`u`, `2u - 255`, `u - 128` and a few others), and give you `A·B`, `C·D`, `A·B + C·D`, or a three-way dot product. There are two general stages and a final one. The blender can add, subtract, or take the MIN or MAX against what's already in memory. Textures can be <T id="palette">paletted</T>, so an 8-bit index looks up a 256-entry table. And a <T id="rendertarget">render target</T> is just an address in VRAM, same as a texture, so anything you draw in one pass can be read as a texture in the next. That last one is what makes the whole thing possible.
 
 The first thing I did once the 3D engine was up was measure it. I didn't want to trust a spec sheet for this, so I rendered every one of the 65,536 pairs of 8-bit inputs through the combiners and read the full table back.
 
@@ -118,19 +121,19 @@ There's an [interactive explainer](https://github.com/MichaelAyles/geforce2llm/t
 
 **Numbers.** Activations are stored as `u - 128`, so zero is exact. Weights are stored as `2u - 255`, which gets you twice the resolution but no zero, and that's fine for data you write once. Probabilities are just `u`. Each tensor gets a fixed scale from calibration, done offline.
 
-**Matrix times vector, which is about 90% of the work.** The weight matrix is a texture, four weights per texel, one matrix row per row of texels. The input vector is a one-texel-high texture stretched down every row. The first combiner stage does a dot product of the RGB channels plus a fourth product in alpha, and the second stage adds them up. That's **four multiply-accumulates and one rounding per pixel**. Four passes with colour masks pack four rows into each output pixel. Then it's a reduction tree: each pass reads the left and right halves of the previous image and writes their sum (or their average, if the sum might saturate) into an image half as wide. Calibration picks sum or average per level. A final pass rescales by a per-row byte.
+**Matrix times vector, which is about 90% of the work.** The weight matrix is a texture, four weights per texel, one matrix row per row of texels. The input vector is a one-texel-high texture stretched down every row. The first combiner stage does a dot product of the RGB channels plus a fourth product in alpha, and the second stage adds them up. That's **four <T id="mac">multiply-accumulates</T> and one rounding per pixel**. Four passes with colour masks pack four rows into each output pixel. Then it's a reduction tree: each pass reads the left and right halves of the previous image and writes their sum (or their average, if the sum might saturate) into an image half as wide. Calibration picks sum or average per level. A final pass rescales by a per-row byte.
 
-**The non-linear bits are lookup tables.** RMSNorm needs a reciprocal square root, softmax needs exp and log, the FFN needs SiLU. The card can't do any of those. What it can do is read a rendered byte back as a palette index. So the sum of squares gets rendered, then read as an 8-bit paletted texture through a 256-entry rsqrt table that the host built once for that layer's scale. Same trick for exp, log and SiLU. About 1,100 one-kilobyte palettes in total.
+**The non-linear bits are lookup tables.** <T id="rmsnorm">RMSNorm</T> needs a reciprocal square root, <T id="softmax">softmax</T> needs exp and log, the FFN needs <T id="silu">SiLU</T>. The card can't do any of those. What it can do is read a rendered byte back as a palette index. So the sum of squares gets rendered, then read as an 8-bit paletted texture through a 256-entry rsqrt table that the host built once for that layer's scale. Same trick for exp, log and SiLU. About 1,100 one-kilobyte palettes in total.
 
-**Max and argmax are the blender.** MAX-blend a surface onto itself at half width, over and over, and you've found the maximum. For the next token, the 32,002 logits sit in a 2D surface, MAX blends halve it down to a single value, then one last pass uses the alpha test (only draw where `logit == max`) to write out the winning token's index. The Teensy reads that one dword back, and that's the entire readback for a token.
+**Max and argmax are the blender.** MAX-blend a surface onto itself at half width, over and over, and you've found the maximum. For the next token, the 32,002 <T id="logits">logits</T> sit in a 2D surface, MAX blends halve it down to a single value, then one last pass uses the alpha test (only draw where `logit == max`) to write out the winning token's index. The Teensy reads that one <T id="dword">dword</T> back, and that's the entire readback for a token.
 
-**What the card doesn't do is the embedding.** The GeForce2 has no dependent texture reads (those came in with the GeForce3), so it can't turn a token id into a row address. Instead the host writes the token's 312-byte embedding row into VRAM each token. That's it though. The host never does arithmetic on an activation.
+**What the card doesn't do is the embedding.** The GeForce2 has no <T id="dependentread">dependent texture reads</T> (those came in with the GeForce3), so it can't turn a token id into a row address. Instead the host writes the token's 312-byte embedding row into VRAM each token. That's it though. The host never does arithmetic on an activation.
 
-I also had a proper look at the hardware transform and lighting unit, because it does real floating point 4×4 matrix maths at 20 million vertices a second, and that's tempting. The problem is getting anything out. A transformed vertex leaves as a pixel position or an 8-bit colour, and neither of those can feed the next layer. So T&L's job in all this is placing rectangles. Bit of a waste, but there you go.
+I also had a proper look at the hardware <T id="tnl">transform and lighting</T> unit, because it does real floating point 4×4 matrix maths at 20 million vertices a second, and that's tempting. The problem is getting anything out. A transformed vertex leaves as a pixel position or an 8-bit colour, and neither of those can feed the next layer. So T&L's job in all this is placing rectangles. Bit of a waste, but there you go.
 
 ## Bit-exact or it didn't happen
 
-Same rule as the [FPGA chatbot](/blog/on-chip-llm-kv260/): I don't quote a number until it's bit-exact against a reference. Here there are three layers of reference:
+Same rule as the [FPGA chatbot](/blog/on-chip-llm-kv260/): I don't quote a number until it's <T id="bitexact">bit-exact</T> against a reference. Here there are three layers of reference:
 
 1. A float32 version of the model, matching the original implementation.
 2. A simulator of the card's arithmetic, built from those measured tables, running the forward pass the way the card would.
@@ -148,13 +151,13 @@ Every weight matrix sits in VRAM at 8 bits, 24 MB of it, with the embedding rows
 
 On the card, **its token ids match SimCard's, which match the simulator's, over a full answer**: 32 positions to the end token, with 5,280 internal values checked between the simulators and not one different.
 
-Sampling happens on the card too. Temperature sampling would normally mean reading all 32,002 logits back and rolling the dice on the host. Instead there's a table of Gumbel noise living in VRAM. The host picks a random window into it each token, and the card adds it to the logits and takes the argmax as normal. It's the same [Gumbel-max trick](/blog/kevin-gumbel-max/) that got the sampler off the host on the FPGA, and it means it's still one dword back per token.
+Sampling happens on the card too. Temperature sampling would normally mean reading all 32,002 logits back and rolling the dice on the host. Instead there's a table of <T id="gumbel">Gumbel</T> noise living in VRAM. The host picks a random window into it each token, and the card adds it to the logits and takes the <T id="argmax">argmax</T> as normal. It's the same [Gumbel-max trick](/blog/kevin-gumbel-max/) that got the sampler off the host on the FPGA, and it means it's still one dword back per token.
 
 ## Making it quicker
 
 The first version streamed every pass from Python over the link, which got about 5 tokens a second on stories260K. Most of that time was the host, not the card.
 
-The fix is obvious once you've seen it. Build each token's command stream once, keep it in VRAM, and have the card's DMA engine jump into it. Per token, the host patches about 72 dwords (positions, the embedding row), kicks it off, waits, and reads one word back. There was one more trap: growing the pushbuffer's DMA window after the channel exists does nothing, because the FIFO keeps the limit it fetched when the channel was created. So make it big from the start. **stories260K went from 5 tokens a second to 60 to 80, 12 to 16 times faster**, on the same card.
+The fix is obvious once you've seen it. Build each token's command stream once, keep it in VRAM, and have the card's <T id="dma">DMA</T> engine jump into it. Per token, the host patches about 72 dwords (positions, the embedding row), kicks it off, waits, and reads one word back. There was one more trap: growing the <T id="pushbuffer">pushbuffer</T>'s DMA window after the channel exists does nothing, because the <T id="fifo">FIFO</T> keeps the limit it fetched when the channel was created. So make it big from the start. **stories260K went from 5 tokens a second to 60 to 80, 12 to 16 times faster**, on the same card.
 
 Minueza is a lot bigger: 2,300 to 2,700 draw passes and 7.3 to 8.2 million pixels per token. Nine full command streams, one per context-length bucket, would be 8.4 MB. So instead a token is a chain of 11 pieces shared by every position, plus 10 attention pieces specific to the context length, each ending in a jump that only gets patched when the chain changes. 2.68 MB of resident command stream all in.
 
@@ -164,7 +167,7 @@ Minueza is a lot bigger: 2,300 to 2,700 draw passes and 7.3 to 8.2 million pixel
 | Per answer in the chat loop, including stream builds | 6 to 7.5 tok/s |
 | Loading 26.3 MB of weights, tables and palettes | 6 s |
 | A small resident pass | ~2.5 µs |
-| A 640×64 pass | 276 µs, ~148 Mpixel/s |
+| A 640×64 pass | 276 µs, ~148 <T id="mpixel">Mpixel/s</T> |
 | A two-texture, blended 1024×1024 fill | ~63 Mpixel/s |
 | Barrier between dependent passes | ~1 µs |
 
@@ -188,7 +191,7 @@ Once the command streams lived in VRAM, I had a silly thought. The card can rend
 
 It can. I put a 1×1 render target inside the command buffer, with the combiners outputting the constant `0x20110000`, which is a JUMP to 0x110000. The DMA engine fetched it and jumped.
 
-The catch is timing. The command fetcher runs miles ahead of the 3D engine and parses a JUMP the moment it reads it, long before the pixel has been written. A "wait for idle" on its own doesn't stop that, and neither do NOPs on their own. What works is the wait followed by enough NOPs to fill the command FIFO, so the fetcher stalls until the draw is done. It's a sharp edge, too: 95 NOPs never works, 96 always does. That fits a 128-entry FIFO with the draw's ~32 entries still sitting in it. 127 is always safe.
+The catch is timing. The command fetcher runs miles ahead of the 3D engine and parses a JUMP the moment it reads it, long before the pixel has been written. A "wait for idle" on its own doesn't stop that, and neither do <T id="nop">NOPs</T> on their own. What works is the wait followed by enough NOPs to fill the command FIFO, so the fetcher stalls until the draw is done. It's a sharp edge, too: 95 NOPs never works, 96 always does. That fits a 128-entry FIFO with the draw's ~32 entries still sitting in it. 127 is always safe.
 
 Then I made the jump depend on data. Read a counter through a palette whose entries are JUMP commands: "jump back to the loop body" for every value below K, "jump to the exit" at K. The card ran a loop all by itself, K=200 iterations, and stopped on its own, at **about 35,500 iterations a second** (three render passes and a branch each). A bare chain of computed jumps runs at **about 57,000 branches a second**, roughly 17 µs each.
 
@@ -196,11 +199,11 @@ So that's data-dependent control flow on a GPU with nothing programmable in it. 
 
 ## Training our own
 
-Minueza is someone else's model, and it pays a heavy quantisation tax. So in parallel I trained one shaped for the card, on my laptop's 3050 Ti: llama2.c architecture, dim 384, 6 layers, a 4096-token vocabulary with dedicated user and assistant tokens, 12.2M parameters (so 12.2 MB at 8 bits). Pretrained on 229M tokens of TinyStories and cleaned-up Simple English Wikipedia, then fine-tuned on 77.6k short Q&A conversations, with 8-bit fake quantisation switched on near the end so it learns to live with the card's arithmetic.
+Minueza is someone else's model, and it pays a heavy quantisation tax. So in parallel I trained one shaped for the card, on my laptop's 3050 Ti: llama2.c architecture, dim 384, 6 layers, a 4096-token vocabulary with dedicated user and assistant tokens, 12.2M parameters (so 12.2 MB at 8 bits). Pretrained on 229M tokens of <T id="tinystories">TinyStories</T> and cleaned-up Simple English Wikipedia, then fine-tuned on 77.6k short Q&A conversations, with 8-bit <T id="fakequant">fake quantisation</T> switched on near the end so it learns to live with the card's arithmetic.
 
 Training went NaN at step 5,900 of 7,000. One non-finite gradient went straight through gradient clipping (clipping by a NaN norm just gives you more NaN) and through the optimiser into every single weight. Now a step with a non-finite gradient norm gets skipped, and I resumed from step 5,500.
 
-That one compiles for the card fine: 1600×1200 layout, whole working set on screen, Gumbel sampling included. But the simulator's greedy answers weren't good ("I am running on a GeForce2eeeee…"). The calibration needs work.
+That one compiles for the card fine: 1600×1200 layout, whole working set on screen, Gumbel sampling included. But the simulator's <T id="greedy">greedy</T> answers weren't good ("I am running on a GeForce2eeeee…"). The calibration needs work.
 
 So I trained a bigger one. dim 512, 8 layers, 27.8M parameters, same tokenizer and data, same pretrain then fine-tune. In 8 bits it gets **27 of 30** fixed test questions right, against 8 for the 12M. It only just fits: 31.0 MB of weights, tables and palettes, loaded in 5 seconds, with 63 KB of the card's 32 MB left over. I also had to widen the screen pitch to 2048 bytes so every tensor still shows up as its real shape. On the card it matches SimCard token for token ("The capital of France is Paris."), at **8.4 to 8.6 tokens a second** greedy. Ask it what a GPU is and it says "A GPU is a graphics processing unit, a chip that draws images on a screen very quickly."
 
