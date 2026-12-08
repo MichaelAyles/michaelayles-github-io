@@ -43,7 +43,7 @@ const pillLabel = post.data.tags.length > 0
   : pillDate;
 ---
 
-<BaseLayout title={post.data.title} description={post.data.description}>
+<BaseLayout title={post.data.title} description={post.data.description} noindex={post.data.draft}>
   <Nav current="blog"><ThemeToggle /></Nav>
 
   <main class="main">

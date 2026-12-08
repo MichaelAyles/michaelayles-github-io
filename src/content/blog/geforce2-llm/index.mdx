@@ -1,0 +1,170 @@
+---
+title: "Running a Language Model on a 26 Year Old GeForce2 MX"
+description: "No shaders, no CUDA, no floating point. A 32M-parameter chat model computed entirely in the fixed-function 3D engine of a 2000-era graphics card, bit-exact against a simulator, at about 10 tokens a second. Ask it something live."
+date: 2026-12-09
+tags: ["GPU", "Machine Learning", "Hardware", "Retro"]
+draft: true
+---
+
+import GeForceChat from '@/components/blog/GeForceChat';
+
+{/* DRAFT CHECKLIST before draft: false
+  - every TODO below resolved (search "TODO")
+  - no em-dashes anywhere in this file or GeForceChat.jsx
+  - geforce.mikeayles.com tunnel live (geforce2llm/interface/PUBLIC_STREAM.md, section B)
+  - dates: this post a day after the two supporting posts so it leads the feed
+*/}
+
+The GeForce2 MX came out in 2000. It has no programmable shaders, no CUDA, and no floating point anywhere a program can reach. It was built to draw textured triangles for Quake III. It has 32 MB of memory and a pixel pipeline that can multiply two bytes together and add the result to two other bytes multiplied together. That's about it.
+
+So obviously I've made it run a language model.
+
+Not "the CPU runs the model and the GPU draws the text". Every multiply, every sum, every exp, rsqrt and argmax of a 32M-parameter chat model happens inside the card's 3D engine. The host does what a driver would do: it sends command streams, and it reads back one 32-bit word per token, the id of the next token. And there isn't even a PC. The card is soldered to a carrier board and driven by an FPGA and a Teensy, which is its own story, coming in a separate post.
+
+{/* TODO (photo): hero shot of the rig running, card vertical in the carrier, Nano underneath, Teensy on its ribbon, the capture showing the working set. Suggested path `./rig-hero.jpg`. */}
+
+## Talk to it
+
+This is a real connection to the card on my desk. Your question goes through a Cloudflare tunnel into a queue, and when it's your turn the model on the GeForce answers it token by token. The picture is the card's video memory, live: not a visualisation, the actual bytes the model is working on, scanned out raw. If the dot is red, the rig is off, which is most of the time. It's a 26 year old graphics card on a hand-soldered board, I don't leave it running overnight.
+
+<GeForceChat client:visible />
+
+{/* TODO (video): once the YouTube stream exists, either pass youtube="VIDEO_ID" to the widget above (adds a
+    "video (delayed)" toggle), or embed the channel's live stream on its own:
+<iframe width="100%" style={{aspectRatio: "16/9", border: 0}}
+  src="https://www.youtube-nocookie.com/embed/live_stream?channel=CHANNEL_ID&autoplay=1&mute=1"
+  title="GeForce2 MX live" allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen></iframe>
+*/}
+
+{/* TODO (video): the YouTube live stream embed goes here (or as the widget's video toggle). Until then, a recorded clip of a full answer with the memory view: `/media/geforce2-llm/answer.mp4` or a YouTube video id. */}
+
+The model answering right now is our own 28M-parameter Q&A model (more on it below), sampling at temperature 0.7, at 3 to 5 tokens a second per answer. Expect confident nonsense. It knows 9 times 3 is 27 and that bees make honey, and it will also tell you that 7 plus 5 equals 22.
+
+## Why
+
+Because everyone says GPUs are for AI now, and I wanted to know how far back that's true. The modern answer is shaders and tensor cores. The GeForce2 has neither. What it has is the fixed-function pipeline: two texture units, a block called the register combiners, a blender, and the ability to render into its own memory. If you squint, that's a very small, very strange vector processor that can only be programmed by drawing rectangles.
+
+The question was whether you can squint hard enough.
+
+## What the card actually gives you
+
+Everything here is about bytes. A texel is four 8-bit channels. The register combiners take up to four inputs per stage, each optionally mapped (`u`, `2u - 255`, `u - 128` and a few others), and compute `A·B`, `C·D`, `A·B + C·D`, or a three-way dot product. There are two general stages and a final one. The blender can ADD, take the MIN or MAX of what's already in memory, or subtract. Textures can be paletted: an 8-bit index looks up a 256-entry table. And a render target is just an address in VRAM, as is a texture, so anything you draw in one pass is a texture in the next.
+
+The first thing I did with the 3D engine working was measure it. Not trust the spec, measure it: render every one of the 65,536 pairs of 8-bit inputs through the combiners and read the full table back.
+
+Unsigned multiply came out as **exactly `round(x·y/255)` on all 65,536 pairs.** A correctly rounded 8-bit multiply. The signed paths were messier and needed fitting, but after nine more full tables every single entry matched a model: registers are integers where 1.0 is 255, everything in a stage is summed exactly, and the stage rounds once, to nearest.
+
+One detail mattered more than anything else. The combiners can scale their output by ×2, ×4 or ×½. Is that applied before the rounding or after? The simulator said that if it was after, the model's agreement with the float version would drop from 74.7% to 38.9%. One table later: before. That table decided whether this project was a language model or a random number generator.
+
+## How a forward pass becomes drawing rectangles
+
+There's an [interactive explainer](https://github.com/MichaelAyles/geforce2llm/tree/main/interface/gpu/explainer) in the repo that steps through one token and lights up which unit does what. The short version:
+
+**Numbers.** Activations are stored as `u - 128` (so zero is exact), weights as `2u - 255` (twice the resolution, no zero, fine for data written once), and probabilities as plain `u`. Each tensor gets a fixed scale from calibration, offline.
+
+**Matrix times vector, about 90% of the work.** The weight matrix is a texture, four weights per texel, one row per texel row. The input vector is a one-texel-high texture stretched across every row. The first combiner stage does a dot product of the RGB channels and a fourth product in alpha, the second stage adds them: **four multiply-accumulates and one rounding per pixel**. Four passes with colour masks pack four rows into each output pixel. Then a reduction tree: each pass reads the left half and the right half of the previous image and writes their sum (or their average, when the sum might saturate) into an image half as wide. Calibration picks sum or average per level. A final pass rescales by a per-row byte.
+
+**The non-linear bits are lookup tables.** RMSNorm needs a reciprocal square root, softmax needs exp and log, the FFN needs SiLU. The card can't compute any of those, but it can read a rendered byte back as a palette index. So the sum of squares gets rendered, then read as an 8-bit paletted texture through a 256-entry rsqrt table that the host built once for that layer's scale. Same trick for exp, log and SiLU. About 1,100 one-kilobyte palettes in all.
+
+**Softmax max and argmax are the blender.** MAX blending a surface onto itself at half width, over and over, finds the maximum. For the next token, the 32,002 logits sit in a 2-D surface; MAX blends halve it down to one value, then one last pass uses the alpha test (draw only where `logit == max`) to write the winning token's index. The Teensy reads that one dword. That's the entire readback.
+
+**What doesn't happen on the card:** the embedding. The GeForce2 has no dependent texture reads (those arrived with the GeForce3), so it can't turn a token id into a row address. The host writes the token's 312-byte embedding row into VRAM each token. It also never does arithmetic on an activation.
+
+I also looked hard at the hardware transform and lighting unit, which does real float 4×4 matrix maths at 20 million vertices a second. The problem is getting results out: a transformed vertex leaves as a pixel position or an 8-bit colour, neither of which feeds the next layer. So T&L just places the rectangles.
+
+## Bit-exact, or it didn't happen
+
+The rule for the whole project, the same one I used on the [FPGA chatbot](/blog/on-chip-llm-kv260/): nothing is quoted until it's bit-exact against a reference. Here there are three layers of reference.
+
+1. A float32 reference of the model, matching the original implementation.
+2. A simulator of the card's arithmetic, built from those measured tables, running the forward pass as the card would.
+3. A simulated card (`SimCard`) that executes the actual compiled command stream, pass by pass.
+
+The card has to match the simulated card token for token, and it does. On the first small model (stories260K, a 260K-parameter story generator from llama2.c) the first card run gave token 0 instead of 403. Bisecting pass by pass put the first difference at pass 6, a two-pixel reduction reading texels pass 5 had just written. The texture cache. The working surface stayed bound as the same texture across passes, so the card served lines it had cached before the write. The fix was to re-send the texture state and fully drain the engine between dependent passes. After that, **20 of 20 tokens identical**, and a GeForce2 MX wrote "Once upon a time, there was a little girl named Lily. She loved to play outside in the park."
+
+On the way, the card taught me two alignment rules nobody wrote down where I could find them: a texture's address must be 128-byte aligned and a render target's 64-byte aligned. And a linear texture 2048 rows high is rejected, so the 32,002-row output matrix runs in tiles of 2044.
+
+For the chat model, **the card's token ids equal the simulated card's, which equal the simulator's, over a complete answer**: 32 positions to the end token, with 5,280 internal values checked between the simulators and none different.
+
+## The model: Minueza-32M-Chat
+
+The card has 32 MB. Most small models I tried had outlier activations that an 8-bit unit can't hold: stories15M managed 24% top-1 agreement with its float self in the simulator, stories42M 13%. [Minueza-32M-Chat](https://huggingface.co/Felladrin/Minueza-32M-Chat) is well behaved, it answers questions rather than writing stories, and it fits: 32.8M parameters, dim 312, 10 layers, a 32,002-token vocabulary.
+
+Every weight matrix is 8-bit in VRAM, 24 MB of it, with the embedding rows sent from the host. In the simulator it picks the same next token as float32 **66.2%** of the time and float's choice is in its top 5 **91.9%** of the time. That's a big quantisation tax, and you can feel it: answers start as the float model's would and drift after a few words. "What is the capital of France?" gets "The capital of France is Paris, France, with its capital and largest city." Close enough for a graphics card from the year 2000.
+
+Sampling also happens on the card. Temperature sampling would normally mean reading all 32,002 logits back to roll the dice. Instead a table of Gumbel noise lives in VRAM, the host picks a random window of it each token, the card adds it to the logits and takes the argmax as usual. It's the same [Gumbel-max trick](/blog/kevin-gumbel-max/) that took the sampler off the host on the FPGA. Still one dword back per token.
+
+## Speed: resident command streams
+
+The first version streamed every pass from Python over the link: about 5 tokens a second for the tiny model. Most of that is the host.
+
+The fix is the obvious one once you've seen it: build each token's command stream once, store it in VRAM, and have the card's DMA engine jump into it. Per token the host patches about 72 dwords (positions, the embedding row), kicks, waits, and reads one word back. There was one more trap: growing the pushbuffer's DMA window after the channel exists does nothing, because the FIFO keeps the limit it fetched when the channel was made. Create it big from the start. **stories260K went from 5 to 60-80 tokens a second, 12 to 16 times faster.**
+
+Minueza is a lot bigger: 2,300 to 2,700 draw passes and 7.3 to 8.2 million pixels per token. Nine full command streams (one per context-length bucket) would be 8.4 MB, so a token is a chain of 11 pieces shared by every position and 10 attention pieces specific to the context length, each ending in a jump that only gets patched when the chain changes. 2.68 MB of resident command stream in all.
+
+| | |
+|---|---|
+| Minueza-32M-Chat, steady state | **~100 ms a token, ~10 tok/s** |
+| per answer in the chat loop, including stream builds | 6 to 7.5 tok/s |
+| loading 26.3 MB of weights, tables and palettes | 6 s |
+| a small resident pass | ~2.5 µs |
+| a 640×64 pass | 276 µs, ~148 Mpixel/s |
+| a two-texture, blended 1024×1024 fill | ~63 Mpixel/s |
+| barrier between dependent passes | ~1 µs |
+
+The barrier being cheap was a nice surprise: the time goes where it should, into filling pixels. The card's spec sheet says 350 Mpixel/s; with two textures, a blend and 32-bit pixels it's memory-bound well below that. Fill rate is the whole game from here.
+
+{/* TODO (result): a current tok/s figure from the live loop with sampling on, and whatever the final steady-state number is after tomorrow's session. */}
+
+## Watching it think
+
+This is my favourite bit. The card's display controller doesn't care what's in memory: you can point it at any address, with any line pitch, and it scans out whatever bytes are there as pixels. So nothing on screen is drawn. The display is aimed at the model's working set, through a palette where 128 (zero) is black, positive values go red to yellow to white and negative ones go blue to cyan.
+
+Everything the model works on is laid out at one pitch so each tensor shows up as a rectangle of its real shape: the activation vectors, one per line; the product images of each matrix multiply, visibly halving in width with every reduction pass; the attention scores and softmax rows for every head; the 32,002 logits; and the key/value cache, which grows a band per token as the answer is written. In the 1600×1200 layout the whole working set fits on screen.
+
+{/* TODO (image): a capture of the 1600×1200 working-set view mid-answer, ideally with the memory-map overlay on. Suggested path `./working-set.png` (grab it with `grab.py` or capture_server's `/frame.png`). */}
+
+The capture page has a memory-map overlay that outlines and labels every region, with its VRAM address, over the live video. You watch a token being computed: a ripple through the vectors, the product zone filling and collapsing, one bright pixel in the logits.
+
+{/* TODO (video): 20-30 s screen recording of the memory view with the overlay, one or two tokens slowed down if possible. */}
+
+## The jump trick
+
+Once the command streams lived in VRAM, a silly question: the card can render into any memory. Its command processor reads commands from memory. So can the card render a pixel whose 32 bits are a command, and then execute it?
+
+Yes. A 1×1 render target placed inside the command buffer, the combiners outputting the constant `0x20110000`, which is a JUMP to 0x110000. The DMA engine fetched it and jumped. The catch is timing: the command fetcher runs far ahead of the 3D engine and parses a JUMP the moment it reads it, long before the pixel is written. A "wait for idle" alone doesn't stop it, and neither do NOPs alone. What works is the wait followed by enough NOPs to fill the command FIFO, so the fetcher stalls until the draw is done. There's a sharp edge: 95 NOPs never work, 96 always do, which fits a 128-entry FIFO with the draw's ~32 entries still in it. 127 is always safe.
+
+Then make the jump data-dependent: read a counter through a palette whose entries are JUMP commands, "jump back to the loop body" for every value below K and "jump to the exit" at K. The card ran a loop by itself, K=200 iterations, and stopped on its own, at **~35,500 iterations a second** (three render passes and a branch each). A bare chain of computed jumps runs at **~57,000 branches a second**, about 17 µs each.
+
+That's data-dependent control flow on a GPU with no programmable anything. It's far too slow to be useful per pixel, but it means the card could pick its own resident streams, or stop an iterative computation early, with no host involved. The full write-up is in [JUMP_TRICK.md](https://github.com/MichaelAyles/geforce2llm/blob/main/interface/gpu/JUMP_TRICK.md).
+
+## Our own model
+
+Minueza is someone else's model with a heavy quantisation tax. So in parallel I trained one shaped for the card on my laptop's 3050 Ti: llama2.c architecture, dim 384, 6 layers, a 4096-token vocabulary with dedicated user/assistant tokens, 12.2M parameters (12.2 MB at 8 bits). Pretrained on 229M tokens of TinyStories and cleaned Simple English Wikipedia, then fine-tuned on 77.6k short Q&A conversations, with 8-bit fake quantisation switched on near the end so it learns to live with the card's arithmetic.
+
+Training went NaN at step 5,900 of 7,000: one non-finite gradient went straight through gradient clipping and the optimiser into every weight. Now a step with a non-finite gradient norm is skipped, and it resumed from step 5,500.
+
+It compiles for the card (the 1600×1200 layout, the whole working set on screen, Gumbel sampling included), but the simulator's greedy answers aren't good yet ("I am running on a GeForce2eeeee..."). The calibration needs work.
+
+So I trained a bigger one: dim 512, 8 layers, 27.8M parameters, same tokenizer and data, pretrained then fine-tuned the same way. In 8 bits it gets 27 of 30 fixed test questions right, against 8 for the 12M. It only just fits: 31.0 MB of weights, tables and palettes loaded in 5 seconds, with 63 KB of the card's 32 MB to spare, and the screen pitch widened to 2048 bytes so every tensor still shows up as its real shape. On the card it matches the simulated card token for token ("The capital of France is Paris."), at **8.4 to 8.6 tokens a second** greedy. Asked what a GPU is, it says "A GPU is a graphics processing unit, a chip that draws images on a screen very quickly." That's the model in the box at the top of this page.
+
+{/* TODO (result): the 12M model on the card: agreement with float, a couple of real answers, tok/s. If it's good, a sentence on switching the live widget to it (`mz_loop.py --model q12`). */}
+
+## What I learned
+
+- **Measure the arithmetic first.** The full 256×256 tables took minutes to capture and decided everything downstream. The ×2-before-rounding answer alone was the difference between 75% and 39%.
+- **Bit-exact simulators make hardware debugging boring, in a good way.** When the card disagreed, bisecting pass by pass against the simulated card found the texture cache in one go.
+- **The host is always the bottleneck until it isn't there.** Streaming commands: 5 tok/s. Resident: 60-80. Same card.
+- **Fixed-function hardware is programmable if you accept rectangles as your instruction set and palettes as your functions.** It's a terrible way to compute anything. It's also a lot of fun.
+
+## Go deeper
+
+{/* - **[The hardware](/blog/geforce2-llm-hardware/)**: an AGP card with no PC, driven from an FPGA and a Teensy 4.1, POSTed by its own video BIOS in an x86 emulator running on the Teensy, measured, and captured through an HDMI converter.
+- **[Doom](/blog/geforce2-llm-doom/)**: of course. Doom running on the Teensy, drawing through the GeForce, and then drawn by the GeForce's own 3D engine. */}
+- **[The code](https://github.com/MichaelAyles/geforce2llm)**: the carrier board, the FPGA PCI host, the Teensy firmware, the simulator, the pass compiler, and the [design doc](https://github.com/MichaelAyles/geforce2llm/blob/main/interface/gpu/LLM_ON_NV11.md) with every number in this post.
+
+{/* TODO (credit): a line on how the work split between you and the agents (the kev-gpt post had "Architecting: me X%, Claude Code Y%"); the engineering log has several "an agent wrote..." entries (3D bring-up, simulator, POST on the Teensy, Doom port). */}
+
+## The receipt
+
+**Minueza-32M-Chat on a GeForce2 MX: every token id identical to the bit-exact simulator over a full answer, ~10 tok/s steady state, 24 MB of 8-bit weights in 32 MB of VRAM, one dword read back per token.** No shaders, no CUDA, no PC.
