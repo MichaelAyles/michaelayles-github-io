@@ -1,6 +1,6 @@
 ---
 import type { CollectionEntry } from 'astro:content';
-import { cleanSlug } from '../utils';
+import { cleanSlug, descText } from '../utils';
 
 interface Props {
   posts: CollectionEntry<'blog'>[];
@@ -43,7 +43,7 @@ for (const post of posts) {
               <a href={`/blog/${cleanSlug(post.id)}/`}>{post.data.title}</a>
               {post.data.featured && <span class="featured-marker">Featured</span>}
             </h3>
-            <p class="entry-desc">{post.data.description}</p>
+            <p class="entry-desc">{descText(post.data.description)}</p>
             {post.data.tags.length > 0 && (
               <ul class="entry-tags">
                 {post.data.tags.map(tag => (

@@ -4,7 +4,7 @@ import Nav from '../../components/Nav.astro';
 import ThemeToggle from '../../components/ThemeToggle.astro';
 import Footer from '../../components/Footer.astro';
 import { getCollection, render } from 'astro:content';
-import { cleanSlug } from '../../utils';
+import { cleanSlug, descText, descHtml } from '../../utils';
 
 export async function getStaticPaths() {
   // Build a page for every post, including drafts, so drafts are reachable at
@@ -43,7 +43,7 @@ const pillLabel = post.data.tags.length > 0
   : pillDate;
 ---
 
-<BaseLayout title={post.data.title} description={post.data.description} noindex={post.data.draft}>
+<BaseLayout title={post.data.title} description={descText(post.data.description)} noindex={post.data.draft}>
   <Nav current="blog"><ThemeToggle /></Nav>
 
   <main class="main">
@@ -51,7 +51,7 @@ const pillLabel = post.data.tags.length > 0
       <header class="article-header">
         <span class="article-pill">{pillLabel}</span>
         <h1 class="article-title">{post.data.title}</h1>
-        <p class="article-desc">{post.data.description}</p>
+        <p class="article-desc" set:html={descHtml(post.data.description)} />
         <div class="article-tags">
           {post.data.tags.map(tag => (
             <span class="tag">{tag}</span>
