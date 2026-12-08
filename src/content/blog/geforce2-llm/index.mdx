@@ -77,13 +77,13 @@ It didn't. The very first config read came back `0x011010DE`. That's vendor 0x10
 
 The <T id="vbios">video BIOS</T> was less friendly. Every read of the ROM window came back "retry", forever. The ROM is slow, so the card does a PCI <T id="delayedtx">delayed transaction</T>: it tells you to retry, goes off and fetches the data, then holds onto it until you come back for it. The catch is that if you take longer than about 1 ms to come back, the card is allowed to bin it. My retries were coming from the PC over JTAG, about 3 ms apart. So the card fetched, binned, fetched, binned, and we went round in circles. Getting the FPGA to retry the cycle itself a couple of clocks later sorted it, and out came 64 KB of "NVIDIA GeForce2 MX VGA BIOS, Version 3.11.00.08.00".
 
-That's where JTAG ran out of road. It's fine for poking registers, but it tops out at about 15,000 writes a second, and a language model means pushing tens of megabytes of weights and a few thousand draw commands per token. So the Teensy 4.1 went on the 10-pin debug header. It talks to the PC over USB 2.0 high speed, and to the FPGA over a 4-bit clocked link I made up for the job. The four data pins are consecutive bits of one <T id="gpio">GPIO</T> port, so a single store puts a nibble, a valid flag and a clock edge on the wire at once, and the FPGA samples the pins at 133 MHz and picks the data up just after the clock changes, so skew between the wires doesn't matter. Commands go over in small frames with a checksum, bad ones get dropped rather than turned into bus cycles, and reads come back on the same wires with a ready handshake. With burst frames (one address, then 9 nibbles per 32-bit word including a check nibble) it moves about **two million writes a second**, more than a hundred times what JTAG managed, which is enough to drive this puppy.
+That's where JTAG ran out of road. It's fine for poking registers, but it tops out at about 15,000 writes a second, and a language model means pushing tens of megabytes of weights and a few thousand draw commands per token. So I scavenged a Teensy 4.1 and hung it off the 10-pin debug header I'd added, because I know nothing ever works first time. It talks to the PC over USB 2.0 high speed, and to the FPGA over a 4-bit clocked link I made for the job. The four data pins are consecutive bits of one <T id="gpio">GPIO</T> port, so a single store puts a nibble, a valid flag and a clock edge on the wire at once. The FPGA samples the pins at 133 MHz and picks the data up just after the clock changes, so skew between the wires doesn't matter. Commands go over in small frames with a checksum, bad ones get dropped rather than turned into bus cycles, and reads come back on the same wires with a ready handshake. With burst frames (one address, then 9 nibbles per 32-bit word, including a check nibble) it moves about **two million writes a second**. That's more than a hundred times what JTAG managed, and plenty to torture this poor GPU with.
 
 ## POST, or waking up a graphics card without a PC
 
-A graphics card straight out of reset is useless. Its memory controller and clocks are set up by its own video BIOS, which is x86 <T id="realmode">real-mode</T> code that the PC's BIOS runs at boot. There's no x86 here, so the VBIOS runs in an emulator inside a fake PC (interrupt table, PCI BIOS calls, a timer tied to the real clock), and every access it makes to the VGA ports or the card's memory gets forwarded to the real card.
+A graphics card straight out of reset is useless. Its memory controller and clocks get set up by its own video BIOS during <T id="post">POST</T> (the power-on self-test), which is x86 <T id="realmode">real-mode</T> code that the PC's BIOS runs at boot. There's no x86 here, so the VBIOS runs in an emulator inside a fake PC (interrupt table, PCI BIOS calls, a timer tied to the real clock), and every access it makes to the VGA ports or the card's memory gets forwarded to the real card.
 
-The first full <T id="post">POST</T>, emulator on the PC and everything over JTAG, took **766 seconds**. That's two and a half million card accesses, most of them the BIOS clearing video memory. The last ten minutes were spent waiting for <T id="retrace">vertical retrace</T>, polling a status port every 1.7 ms for a pulse that's only 60 µs long. You can imagine how well that went.
+The first full POST, emulator on the PC and everything over JTAG, took **766 seconds**. That's two and a half million card accesses, most of them the BIOS clearing video memory. The last ten minutes were spent waiting for <T id="retrace">vertical retrace</T>, polling a status port every 1.7 ms for a pulse that's only 60 µs long. You can imagine how well that went.
 
 | POST | Time |
 |---|---|
@@ -97,7 +97,7 @@ The last step moved the whole emulator onto the Teensy: <T id="x86emu">x86emu</T
 
 At this point I had a 600 MHz Cortex-M7 and a link that can push two million 32-bit writes a second into a graphics card. Doom ran on a 386. It would have been rude not to.
 
-The first version ran Doom on the Teensy itself (<T id="doomgeneric">doomgeneric</T>, with the shareware <T id="wad">WAD</T> read straight out of flash) and used the GeForce as a very expensive framebuffer, at about 61 to 69 fps. Later, once the 3D engine was working for the language model, I gave it a proper renderer. It still walks Doom's <T id="bsp">BSP</T> on the Teensy, but walls, floors, ceilings, sky and sprites go to the card as textured polygons, and Doom's lighting is done with the card's palettes. That drew the attract demo on its first go, at about **70 fps**, sending roughly a tenth of the data the software renderer did.
+The first version ran Doom on the Teensy itself (<T id="doomgeneric">doomgeneric</T>, with the shareware <T id="wad">WAD</T> read straight out of flash) and used the GeForce as a very power hungry framebuffer, at about 61 to 69 fps. Later, once the 3D engine was working for the language model, I gave it a proper renderer. It still walks Doom's <T id="bsp">BSP</T> on the Teensy, but walls, floors, ceilings, sky and sprites go to the card as textured polygons, and Doom's lighting is done with the card's palettes. That drew the attract demo on its first go, at about **70 fps**, sending roughly a tenth of the data the software renderer did. It's my most playable port yet!
 
 ![Doom on the monitor, drawn by the GeForce2 MX's own 3D engine at 70 fps, with the card and the Teensy on the carrier board in front](./doom-rig.jpg)
 
@@ -125,21 +125,17 @@ There's an [interactive explainer](https://github.com/MichaelAyles/geforce2llm/t
 
 **The non-linear bits are lookup tables.** <T id="rmsnorm">RMSNorm</T> needs a reciprocal square root, <T id="softmax">softmax</T> needs exp and log, the FFN needs <T id="silu">SiLU</T>. The card can't do any of those. What it can do is read a rendered byte back as a palette index. So the sum of squares gets rendered, then read as an 8-bit paletted texture through a 256-entry rsqrt table that the host built once for that layer's scale. Same trick for exp, log and SiLU. About 1,100 one-kilobyte palettes in total.
 
-**Max and argmax are the blender.** MAX-blend a surface onto itself at half width, over and over, and you've found the maximum. For the next token, the 32,002 <T id="logits">logits</T> sit in a 2D surface, MAX blends halve it down to a single value, then one last pass uses the alpha test (only draw where `logit == max`) to write out the winning token's index. The Teensy reads that one <T id="dword">dword</T> back, and that's the entire readback for a token.
+**Max and argmax are the blender.** MAX-blend a surface onto itself at half width, over and over, and you've found the maximum. For the next token, the 32,002 <T id="logits">logits</T> sit in a 2D surface, MAX blends halve it down to a single value, then one last pass uses the alpha test (only draw where `logit == max`) to write out the winning token's index. The Teensy reads that one <T id="dword">dword</T> back, and that's all that comes back per token.
 
 **What the card doesn't do is the embedding.** The GeForce2 has no <T id="dependentread">dependent texture reads</T> (those came in with the GeForce3), so it can't turn a token id into a row address. Instead the host writes the token's 312-byte embedding row into VRAM each token. That's it though. The host never does arithmetic on an activation.
 
 I also had a proper look at the hardware <T id="tnl">transform and lighting</T> unit, because it does real floating point 4×4 matrix maths at 20 million vertices a second, and that's tempting. The problem is getting anything out. A transformed vertex leaves as a pixel position or an 8-bit colour, and neither of those can feed the next layer. So T&L's job in all this is placing rectangles. Bit of a waste, but there you go.
 
-## Bit-exact or it didn't happen
+## When the card disagrees
 
-Same rule as the [FPGA chatbot](/blog/on-chip-llm-kv260/): I don't quote a number until it's <T id="bitexact">bit-exact</T> against a reference. Here there are three layers of reference:
+Alongside the real card I kept a simulated one: a model of the card's arithmetic built from those measured tables, and `SimCard`, which runs the actual compiled command stream pass by pass. When the card gets something wrong, you're not staring at a daft word and guessing, you can walk through it pass by pass and find exactly where it went off.
 
-1. A float32 version of the model, matching the original implementation.
-2. A simulator of the card's arithmetic, built from those measured tables, running the forward pass the way the card would.
-3. A simulated card, `SimCard`, that runs the actual compiled command stream, pass by pass.
-
-The real card has to match SimCard token for token. It does now, but not first time. The first model I tried was stories260K, the 260K-parameter story generator from llama2.c, and the first run on the card gave token 0 where it should have given 403. Bisecting pass by pass put the first difference at pass 6, a two-pixel reduction reading texels that pass 5 had just written. Texture cache. The working surface stayed bound as the same texture across passes, so the card happily served up lines it had cached before the write. The fix was re-sending the texture state and fully draining the engine between dependent passes. After that it was **20 tokens out of 20 identical**, and a GeForce2 MX wrote "Once upon a time, there was a little girl named Lily. She loved to play outside in the park."
+Which came in handy straight away. The first model I tried was stories260K, the tiny 260K-parameter story generator from llama2.c, and the first run on the card gave token 0 where it should have given 403. Bisecting pass by pass put the first difference at pass 6, a two-pixel reduction reading texels that pass 5 had just written. Texture cache. The working surface stayed bound as the same texture across passes, so the card happily served up lines it had cached before the write. Re-sending the texture state and fully draining the engine between dependent passes fixed it, and a GeForce2 MX wrote "Once upon a time, there was a little girl named Lily. She loved to play outside in the park."
 
 Along the way the card also taught me two alignment rules I couldn't find written down anywhere: a texture's address has to be 128-byte aligned, and a render target's 64-byte aligned. Oh, and a linear texture 2048 rows high gets rejected, so the 32,002-row output matrix runs in tiles of 2044.
 
@@ -147,11 +143,9 @@ Along the way the card also taught me two alignment rules I couldn't find writte
 
 The card has 32 MB. Most of the small models I tried had outlier activations that an 8-bit unit just can't hold. In the simulator, stories15M managed 24% top-1 agreement with its float self, and stories42M only 13%. [Minueza-32M-Chat](https://huggingface.co/Felladrin/Minueza-32M-Chat) is well behaved, it answers questions rather than telling stories, and it fits: 32.8M parameters, dim 312, 10 layers, a 32,002-token vocabulary.
 
-Every weight matrix sits in VRAM at 8 bits, 24 MB of it, with the embedding rows sent from the host. In the simulator it picks the same next token as float32 **66.2%** of the time, and float's choice is in its top 5 **91.9%** of the time. That's a hefty quantisation tax, and you can feel it: answers start the way the float model's would, then wander off after a few words. "What is the capital of France?" gets "The capital of France is Paris, France, with its capital and largest city." Close enough for a graphics card from 2000.
+Every weight matrix sits in VRAM at 8 bits, 24 MB of it, with the embedding rows sent from the host. In the simulator it picks the same next token as float32 **66.2%** of the time, and float's choice is in its top 5 **91.9%** of the time. That's a hefty quantisation tax, and you can feel it: answers start the way the float model's would, then wander off after a few words. "What is the capital of France?" gets "The capital of France is Paris, France, with its capital and largest city." Close enough for a graphics card from 2000. And the card matched SimCard all the way through a full answer, which was nice to see.
 
-On the card, **its token ids match SimCard's, which match the simulator's, over a full answer**: 32 positions to the end token, with 5,280 internal values checked between the simulators and not one different.
-
-Sampling happens on the card too. Temperature sampling would normally mean reading all 32,002 logits back and rolling the dice on the host. Instead there's a table of <T id="gumbel">Gumbel</T> noise living in VRAM. The host picks a random window into it each token, and the card adds it to the logits and takes the <T id="argmax">argmax</T> as normal. It's the same [Gumbel-max trick](/blog/kevin-gumbel-max/) that got the sampler off the host on the FPGA, and it means it's still one dword back per token.
+Sampling happens on the card too. Temperature sampling would normally mean reading all 32,002 logits back and rolling the dice on the host. Instead there's a table of <T id="gumbel">Gumbel</T> noise living in VRAM. The host picks a random window into it each token, and the card adds it to the logits and takes the <T id="argmax">argmax</T> as normal. It's the same [Gumbel-max trick](/blog/kevin-gumbel-max/) that got the sampler off the host on the FPGA chatbot, and it means it's still one dword back per token.
 
 ## Making it quicker
 
@@ -185,17 +179,7 @@ The capture page has a memory-map overlay that outlines and labels every region 
 
 {/* TODO (video): 20-30 s screen recording of the memory view with the overlay, one or two tokens slowed down if possible. */}
 
-## Making the card jump
-
-Once the command streams lived in VRAM, I had a silly thought. The card can render into any memory. Its command processor reads commands from memory. So can the card render a pixel whose 32 bits happen to be a command, and then go and execute it?
-
-It can. I put a 1×1 render target inside the command buffer, with the combiners outputting the constant `0x20110000`, which is a JUMP to 0x110000. The DMA engine fetched it and jumped.
-
-The catch is timing. The command fetcher runs miles ahead of the 3D engine and parses a JUMP the moment it reads it, long before the pixel has been written. A "wait for idle" on its own doesn't stop that, and neither do <T id="nop">NOPs</T> on their own. What works is the wait followed by enough NOPs to fill the command FIFO, so the fetcher stalls until the draw is done. It's a sharp edge, too: 95 NOPs never works, 96 always does. That fits a 128-entry FIFO with the draw's ~32 entries still sitting in it. 127 is always safe.
-
-Then I made the jump depend on data. Read a counter through a palette whose entries are JUMP commands: "jump back to the loop body" for every value below K, "jump to the exit" at K. The card ran a loop all by itself, K=200 iterations, and stopped on its own, at **about 35,500 iterations a second** (three render passes and a branch each). A bare chain of computed jumps runs at **about 57,000 branches a second**, roughly 17 µs each.
-
-So that's data-dependent control flow on a GPU with nothing programmable in it. It's far too slow to be useful per pixel, but it does mean the card could pick its own resident streams, or stop an iterative computation early, with no host involved. The full write-up is in [JUMP_TRICK.md](https://github.com/MichaelAyles/geforce2llm/blob/main/interface/gpu/JUMP_TRICK.md).
+In the demo above, it isn't a GIF, it's pulling a new JPG frame every second. I would have streamed video if it didn't break the Cloudflare tunnel TOS. If I follow up on this, I'll do an OBS stream on YouTube with an overlay describing what each block of memory is doing. I stuck with the JPG slideshow as the stream overhead delay would mean it's so out of sync anyway, but it's pretty zippy when it's going!
 
 ## Training our own
 
@@ -205,16 +189,16 @@ Training went NaN at step 5,900 of 7,000. One non-finite gradient went straight 
 
 That one compiles for the card fine: 1600×1200 layout, whole working set on screen, Gumbel sampling included. But the simulator's <T id="greedy">greedy</T> answers weren't good ("I am running on a GeForce2eeeee…"). The calibration needs work.
 
-So I trained a bigger one. dim 512, 8 layers, 27.8M parameters, same tokenizer and data, same pretrain then fine-tune. In 8 bits it gets **27 of 30** fixed test questions right, against 8 for the 12M. It only just fits: 31.0 MB of weights, tables and palettes, loaded in 5 seconds, with 63 KB of the card's 32 MB left over. I also had to widen the screen pitch to 2048 bytes so every tensor still shows up as its real shape. On the card it matches SimCard token for token ("The capital of France is Paris."), at **8.4 to 8.6 tokens a second** greedy. Ask it what a GPU is and it says "A GPU is a graphics processing unit, a chip that draws images on a screen very quickly."
+So I trained a bigger one. dim 512, 8 layers, 27.8M parameters, same tokenizer and data, same pretrain then fine-tune. In 8 bits it gets **27 of 30** fixed test questions right, against 8 for the 12M. It only just fits: 31.0 MB of weights, tables and palettes, loaded in 5 seconds, with 63 KB of the card's 32 MB left over. I also had to widen the screen pitch to 2048 bytes so every tensor still shows up as its real shape. On the card it runs at **8.4 to 8.6 tokens a second** greedy, and gives the same answers as SimCard ("The capital of France is Paris."). Ask it what a GPU is and it says "A GPU is a graphics processing unit, a chip that draws images on a screen very quickly."
 
-That's the model in the box at the top of the page.
+That's what's running now (or at time of writing, at least).
 
 ## What I learned
 
-- **Measure the arithmetic first.** The full 256×256 tables took minutes to capture and decided everything downstream. The ×2-before-rounding answer alone was the difference between 75% and 39%.
-- **Bit-exact simulators make hardware debugging boring, in a good way.** When the card disagreed, bisecting pass by pass against SimCard found the texture cache in one go.
-- **The host is the bottleneck right up until you take it out.** Streaming commands got 5 tok/s. Resident got 60 to 80. Same card.
-- **Fixed-function hardware is programmable, if you're happy for rectangles to be your instruction set and palettes to be your functions.** It's a terrible way to compute anything. It's also a lot of fun.
+- **AI hardware design is almost here.** It needed a human in the loop, but it let me focus on the fun stuff, like putting my corgis on the board.
+- **Keep a simulator of the hardware next to the hardware.** When the card disagreed, bisecting pass by pass against SimCard found the texture cache bug in one go.
+- **The Teensy 4.1 (NXP i.MX RT1062) is insane.** No notes, 10/10.
+- **Fixed-function hardware is programmable, if you're happy for rectangles to be your instruction set and palettes to be your functions.** It's a terrible way to compute anything, but a great way to render DOOM.
 
 ## Go deeper
 
