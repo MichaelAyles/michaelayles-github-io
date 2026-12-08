@@ -21,7 +21,7 @@ So obviously I've made it run a language model.
 
 Not "the CPU runs the model and the GPU draws the text". Every multiply, every sum, every exp, rsqrt and argmax of a 32M-parameter chat model happens inside the card's 3D engine. The host does what a driver would do: it sends command streams, and it reads back one 32-bit word per token, the id of the next token. And there isn't even a PC. The card is soldered to a carrier board and driven by an FPGA and a Teensy, which is its own story, coming in a separate post.
 
-{/* TODO (photo): hero shot of the rig running, card vertical in the carrier, Nano underneath, Teensy on its ribbon, the capture showing the working set. Suggested path `./rig-hero.jpg`. */}
+![The GeForce2 MX on its carrier board, the Teensy at the front left, and behind it a monitor showing the card's video memory mid-answer: the model's working set, scanned out raw](./rig-hero.jpg)
 
 ## Talk to it
 
