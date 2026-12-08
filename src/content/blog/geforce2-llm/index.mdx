@@ -179,7 +179,7 @@ The capture page has a memory-map overlay that outlines and labels every region 
 
 {/* TODO (video): 20-30 s screen recording of the memory view with the overlay, one or two tokens slowed down if possible. */}
 
-In the demo above, it isn't a GIF, it's pulling a new JPG frame every second. I would have streamed video if it didn't break the Cloudflare tunnel TOS. If I follow up on this, I'll do an OBS stream on YouTube with an overlay describing what each block of memory is doing. I stuck with the JPG slideshow as the stream overhead delay would mean it's so out of sync anyway, but it's pretty zippy when it's going!
+In the demo above, it isn't a GIF, it's pulling a new JPG frame every second. I would have streamed video, but Cloudflare's terms don't love video over a tunnel. If I follow up on this, I'll do an OBS stream on YouTube with an overlay describing what each block of memory is doing. I stuck with the JPG slideshow as the stream overhead delay would mean it's so out of sync anyway, but it's pretty zippy when it's going!
 
 ## Training our own
 
@@ -202,12 +202,12 @@ That's what's running now (or at time of writing, at least).
 
 ## Go deeper
 
-{/* - **[The hardware](/blog/geforce2-llm-hardware/)**: an AGP card with no PC, driven from an FPGA and a Teensy 4.1, POSTed by its own video BIOS in an x86 emulator running on the Teensy, measured, and captured through an HDMI converter.
-- **[Doom](/blog/geforce2-llm-doom/)**: of course. Doom running on the Teensy, drawing through the GeForce, and then drawn by the GeForce's own 3D engine. */}
-- **[The code](https://github.com/MichaelAyles/geforce2llm)**: the carrier board, the FPGA PCI host, the Teensy firmware, the simulator, the pass compiler, and the [design doc](https://github.com/MichaelAyles/geforce2llm/blob/main/interface/gpu/LLM_ON_NV11.md) with every number in this post.
+Everything is on GitHub in [MichaelAyles/geforce2llm](https://github.com/MichaelAyles/geforce2llm):
+
+- [The code](https://github.com/MichaelAyles/geforce2llm/tree/main/interface): the simulator, the pass compiler, the chat loop and the live page
+- [The HDL](https://github.com/MichaelAyles/geforce2llm/tree/main/interface/fpga): the FPGA's PCI host and the Teensy link
+- [The Teensy firmware](https://github.com/MichaelAyles/geforce2llm/tree/main/interface/teensy): the USB bridge and the VBIOS POST
+- [The Doom port](https://github.com/MichaelAyles/geforce2llm/tree/main/interface/teensy/src/doom): doomgeneric on the Teensy, and the GPU renderer
+- [The hardware design files](https://github.com/MichaelAyles/geforce2llm/tree/main/hw): the KiCad carrier board, the spec and the fab outputs
 
 {/* TODO (credit): a line on how the work split between you and the agents (the kev-gpt post had "Architecting: me X%, Claude Code Y%"); the engineering log has several "an agent wrote..." entries (3D bring-up, simulator, POST on the Teensy, Doom port). */}
-
-## The receipt
-
-**Minueza-32M-Chat on a GeForce2 MX: every token id identical to the bit-exact simulator over a full answer, ~10 tok/s steady state, 24 MB of 8-bit weights in 32 MB of VRAM, one dword read back per token.** No shaders, no CUDA, no PC.
