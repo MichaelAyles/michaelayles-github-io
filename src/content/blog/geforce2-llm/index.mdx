@@ -179,7 +179,7 @@ The capture page has a memory-map overlay that outlines and labels every region 
 
 {/* TODO (video): 20-30 s screen recording of the memory view with the overlay, one or two tokens slowed down if possible. */}
 
-In the demo above, it isn't a GIF, it's pulling a new JPG frame every second. I would have streamed video, but Cloudflare's terms don't love video over a tunnel. If I follow up on this, I'll do an OBS stream on YouTube with an overlay describing what each block of memory is doing. I stuck with the JPG slideshow as the stream overhead delay would mean it's so out of sync anyway, but it's pretty zippy when it's going!
+In the demo above, it isn't a GIF, it's the card's VGA output streamed live at 1080p and 30 fps. Cloudflare's terms don't love video over a tunnel, so it goes over WebRTC through Cloudflare Stream instead, which keeps it to well under a second behind the card. There's also a [full-screen version](/geforce2llm) with an overlay that steps through what each block of memory is doing.
 
 ## Training our own
 

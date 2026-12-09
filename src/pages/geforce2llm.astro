@@ -1,0 +1,102 @@
+---
+// Full-screen live view of the GeForce2 MX stream overlay: the card's video memory with the
+// rotating scenes (whole working set, K/V cache, products, the top rows) and the chat beside it.
+// Played over WHEP from a Cloudflare Stream WebRTC input; see src/components/blog/whep.js.
+const title = 'A language model on a GeForce2 MX, live | Mike Ayles';
+const description =
+  "Live from a GeForce2 MX running a language model in its fixed-function 3D engine: the card's video memory as it computes, with an overlay explaining each part.";
+const canonicalURL = new URL(Astro.url.pathname, Astro.site);
+---
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{title}</title>
+  <meta name="description" content={description} />
+  <link rel="canonical" href={canonicalURL} />
+  <meta property="og:title" content={title} />
+  <meta property="og:description" content={description} />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content={canonicalURL} />
+  <style>
+    html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+    body { font: 15px/1.4 system-ui, -apple-system, 'Segoe UI', sans-serif; color: #ddd; }
+    video { position: fixed; inset: 0; width: 100vw; height: 100vh; object-fit: contain; background: #000; }
+    #msg { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center;
+           justify-content: center; gap: 10px; text-align: center; padding: 24px; }
+    #msg strong { color: #fff; font-size: 1.1rem; }
+    #msg span { color: #999; max-width: 460px; }
+    .bar { position: fixed; left: 16px; bottom: 14px; display: flex; gap: 10px; align-items: center;
+           transition: opacity .4s; }
+    .bar a, .bar button { font: inherit; font-size: 13px; color: #eee; background: rgba(20,20,20,.78);
+           border: 1px solid #444; border-radius: 999px; padding: 6px 14px; text-decoration: none; cursor: pointer; }
+    .bar a:hover, .bar button:hover { border-color: #888; }
+    body.idle .bar { opacity: 0; }
+    body.idle { cursor: none; }
+  </style>
+</head>
+<body>
+  <video id="v" autoplay muted playsinline
+    aria-label="Live: a GeForce2 MX's video memory as it runs a language model, with an explanatory overlay"></video>
+  <div id="msg">
+    <strong>connecting to the GeForce...</strong>
+    <span></span>
+  </div>
+  <div class="bar">
+    <a href="/blog/geforce2-llm/">How this works, and ask it something &rarr;</a>
+    <button id="fs" type="button">Full screen</button>
+  </div>
+
+  <script>
+    import { playWhep } from '../components/blog/whep.js';
+
+    const WHEP =
+      'https://customer-s09aq34qp6wl9vm8.cloudflarestream.com/ead52fd8bc308e23b95ba9b409801b09/webRTC/play';
+    const v = document.getElementById('v') as HTMLVideoElement;
+    const msg = document.getElementById('msg')!;
+    const [title, sub] = [msg.querySelector('strong')!, msg.querySelector('span')!];
+
+    const show = (state: string) => {
+      msg.style.display = state === 'playing' ? 'none' : 'flex';
+      if (state === 'waiting') {
+        title.textContent = "the GeForce's stream is off right now";
+        sub.textContent =
+          "It's a 26 year old graphics card on a hand-soldered carrier on my desk, so it isn't on all the time. " +
+          'This reconnects by itself when it comes back.';
+      } else if (state !== 'playing') {
+        title.textContent = 'connecting to the GeForce...';
+        sub.textContent = '';
+      }
+    };
+
+    // only hold a connection while the tab is visible: every connected viewer counts as delivered minutes
+    let stop: null | (() => void) = null;
+    const sync = () => {
+      if (!document.hidden && !stop) stop = playWhep(v, WHEP, show);
+      if (document.hidden && stop) {
+        stop();
+        stop = null;
+      }
+    };
+    document.addEventListener('visibilitychange', sync);
+    sync();
+
+    document.getElementById('fs')!.addEventListener('click', () => {
+      if (document.fullscreenElement) document.exitFullscreen();
+      else document.documentElement.requestFullscreen().catch(() => {});
+    });
+
+    // hide the link and cursor after a few seconds without the mouse moving
+    let t = 0;
+    const wake = () => {
+      document.body.classList.remove('idle');
+      clearTimeout(t);
+      t = window.setTimeout(() => document.body.classList.add('idle'), 3000);
+    };
+    ['mousemove', 'touchstart', 'keydown'].forEach((e) => addEventListener(e, wake));
+    wake();
+  </script>
+</body>
+</html>

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { playWhep } from "./whep.js";
 
 // Live widget for "an LLM on a GeForce2 MX".
 //
@@ -6,16 +7,20 @@ import { useEffect, useRef, useState } from "react";
 // Cloudflare named tunnel at API. That server is read-only apart from the question queue; the board's own
 // capture page (Doom keys, unauthenticated chat POST) is never exposed.
 //
-//   GET  API/live.jpg?t=<second>   newest frame of the card's VRAM scanout, 960 wide, edge-cacheable per second
 //   GET  API/api/events            server-sent events: snapshot, then q / tok / end / info / queue / status
 //   POST API/api/ask               {q, name} -> {ok, position, eta_s} or {ok: false, error}
 //
-// CORS: the server allows this site's origin for /api/*; the frame is a plain <img>.
+// CORS: the server allows this site's origin for /api/*.
+//
+// The picture is the card's VGA output, captured at 1920x1080 30 fps and sent to Cloudflare Stream over
+// WebRTC (whip_publish.py in the repo); it is played here over WHEP. It only connects while the player is
+// on screen and the tab is visible, since every connected viewer counts as delivered minutes.
 // When the rig is powered off the tunnel answers with an error, the EventSource fails, and the widget shows
 // the offline card and keeps retrying every few seconds.
 
 const mono = "'JetBrains Mono', 'Fira Code', 'SF Mono', monospace";
 const API = "https://geforce.mikeayles.com";
+const WHEP = "https://customer-s09aq34qp6wl9vm8.cloudflarestream.com/c652c5fd95c46141cbb5b3342ee64b01/webRTC/play";
 
 const SUGGESTIONS = [
   "What is the capital of France?",
@@ -24,14 +29,14 @@ const SUGGESTIONS = [
   "Write a haiku about winter.",
 ];
 
-export default function GeForceChat({ api = API, youtube = null, height = 300 }) {
+export default function GeForceChat({ api = API, whep = WHEP, height = 300 }) {
   const [status, setStatus] = useState("connecting"); // connecting | live | idle | offline
   const [entries, setEntries] = useState([]); // {q, who, a, done, stats} | {info}
   const [queue, setQueue] = useState({ queue: [], next: null });
   const [tokS, setTokS] = useState(null);
-  const [frame, setFrame] = useState(null);
-  const [frameOk, setFrameOk] = useState(false);
-  const [view, setView] = useState("frames");
+  const [video, setVideo] = useState("connecting"); // connecting | playing | waiting | paused
+  const videoRef = useRef(null);
+  const boxRef = useRef(null);
   const [input, setInput] = useState("");
   const [name, setName] = useState("");
   const [msg, setMsg] = useState("");
@@ -109,38 +114,34 @@ export default function GeForceChat({ api = API, youtube = null, height = 300 })
     };
   }, [api]);
 
-  // frames: one JPEG a second while visible, backing off when the rig is off
+  // live video over WHEP, only while the player is on screen and the tab is visible
   useEffect(() => {
-    if (view !== "frames") return undefined;
-    let t = null;
-    let stop = false;
-    const next = () => {
-      if (stop) return;
-      if (document.hidden) {
-        t = setTimeout(next, 2000);
-        return;
+    const box = boxRef.current;
+    const el = videoRef.current;
+    if (!box || !el || typeof RTCPeerConnection === "undefined") return undefined;
+    let onScreen = false;
+    let stop = null;
+    const sync = () => {
+      const want = onScreen && !document.hidden;
+      if (want && !stop) stop = playWhep(el, whep, setVideo);
+      if (!want && stop) {
+        stop();
+        stop = null;
+        setVideo("paused");
       }
-      const src = `${api}/live.jpg?t=${Math.floor(Date.now() / 1000)}`;
-      const im = new Image();
-      im.onload = () => {
-        if (stop) return;
-        setFrame(src);
-        setFrameOk(true);
-        t = setTimeout(next, 1000);
-      };
-      im.onerror = () => {
-        if (stop) return;
-        setFrameOk(false);
-        t = setTimeout(next, 10000);
-      };
-      im.src = src;
     };
-    next();
+    const io = new IntersectionObserver(([e]) => {
+      onScreen = e.isIntersecting;
+      sync();
+    });
+    io.observe(box);
+    document.addEventListener("visibilitychange", sync);
     return () => {
-      stop = true;
-      clearTimeout(t);
+      io.disconnect();
+      document.removeEventListener("visibilitychange", sync);
+      if (stop) stop();
     };
-  }, [api, view]);
+  }, [whep]);
 
   useEffect(() => {
     const el = logRef.current;
@@ -233,47 +234,27 @@ export default function GeForceChat({ api = API, youtube = null, height = 300 })
             <strong style={{ color: "var(--text-primary)" }}>geforce2 mx</strong>
             <span style={{ color: "var(--text-dim)" }}>{label}</span>
           </div>
-          {youtube && (
-            <div style={{ display: "flex", gap: 6 }}>
-              {["frames", "youtube"].map((v) => (
-                <button
-                  key={v}
-                  onClick={() => setView(v)}
-                  style={{
-                    fontFamily: mono,
-                    fontSize: "0.72rem",
-                    padding: "2px 9px",
-                    borderRadius: 999,
-                    cursor: "pointer",
-                    border: `1px solid ${view === v ? "var(--accent)" : "var(--border)"}`,
-                    color: view === v ? "var(--accent)" : "var(--text-secondary)",
-                    background: "transparent",
-                  }}
-                >
-                  {v === "frames" ? "VRAM, 1 fps" : "video (delayed)"}
-                </button>
-              ))}
-            </div>
-          )}
+          <span style={{ color: "var(--text-dim)" }}>VGA out, live, 1080p 30 fps</span>
         </div>
 
         {/* the picture */}
-        <div style={{ position: "relative", aspectRatio: "16 / 9", background: "#000" }}>
-          {view === "youtube" && youtube ? (
-            <iframe
-              src={`https://www.youtube-nocookie.com/embed/${youtube}?autoplay=1&mute=1`}
-              title="GeForce2 MX live stream"
-              allow="autoplay; encrypted-media; picture-in-picture"
-              allowFullScreen
-              style={{ position: "absolute", inset: 0, width: "100%", height: "100%", border: 0 }}
-            />
-          ) : frame && frameOk ? (
-            <img
-              src={frame}
-              alt="The GeForce2 MX's video memory scanned out live: the model's working set"
-              style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "contain" }}
-            />
-          ) : (
+        <div ref={boxRef} style={{ position: "relative", aspectRatio: "16 / 9", background: "#000" }}>
+          <video
+            ref={videoRef}
+            autoPlay
+            muted
+            playsInline
+            aria-label="The GeForce2 MX's video output, live: its video memory scanned out as the model runs"
+            style={{
+              position: "absolute",
+              inset: 0,
+              width: "100%",
+              height: "100%",
+              objectFit: "contain",
+              opacity: video === "playing" ? 1 : 0,
+            }}
+          />
+          {video !== "playing" && (
             <div
               style={{
                 position: "absolute",
@@ -290,12 +271,16 @@ export default function GeForceChat({ api = API, youtube = null, height = 300 })
               }}
             >
               <strong style={{ color: "#eee" }}>
-                {status === "connecting" ? "connecting to the board..." : "the GeForce is powered off right now"}
+                {video === "connecting" || video === "paused"
+                  ? "connecting to the card's video..."
+                  : "the GeForce's video is off right now"}
               </strong>
-              <span style={{ maxWidth: 420, color: "#999", fontSize: "0.78rem" }}>
-                It's a 26 year old graphics card on a hand-soldered carrier on my desk, so it isn't on all the time.
-                This reconnects by itself when it comes back.
-              </span>
+              {video === "waiting" && (
+                <span style={{ maxWidth: 420, color: "#999", fontSize: "0.78rem" }}>
+                  It's a 26 year old graphics card on a hand-soldered carrier on my desk, so it isn't on all the time.
+                  This reconnects by itself when it comes back.
+                </span>
+              )}
             </div>
           )}
         </div>
