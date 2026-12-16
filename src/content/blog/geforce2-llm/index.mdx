@@ -6,6 +6,7 @@ tags: ["GPU", "Machine Learning", "Hardware", "Retro"]
 draft: false
 ---
 
+import GeForceReplay from '@/components/blog/GeForceReplay';
 import T, { GlossaryStyles } from '@/components/blog/Term';
 
 <GlossaryStyles />
@@ -31,21 +32,7 @@ For a week this was a real connection to the card on my desk. Your question went
 
 The picture is the card's video memory. It turns out you can point the framebuffer at whatever address in <T id="vram">VRAM</T> you want, so you're looking at the <T id="kv">KV cache</T> growing in real time. The VGA output gets converted to HDMI, and then captured using a cheap HDMI capture card by the serving PC.
 
-<figure style={{ margin: "2rem 0" }}>
-  <video
-    src="/media/geforce2-llm/raw.mp4"
-    poster="/media/geforce2-llm/raw-poster.jpg"
-    autoplay
-    muted
-    loop
-    playsinline
-    controls
-    preload="metadata"
-    aria-label="The GeForce2 MX's video memory as it answers questions: the model's working set, scanned out raw"
-    style={{ width: "100%", aspectRatio: "16 / 9", background: "#000", borderRadius: "10px" }}
-  />
-  <figcaption>The card's VGA output, recorded at 1080p and 30 fps. With the questions, the answers and a memory map alongside: [full screen](/geforce2llm).</figcaption>
-</figure>
+<GeForceReplay client:visible />
 
 {/* TODO (video): once the YouTube stream exists, either pass youtube="VIDEO_ID" to the widget above (adds a
     "video (delayed)" toggle), or embed the channel's live stream on its own:
