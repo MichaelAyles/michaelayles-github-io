@@ -6,7 +6,6 @@ tags: ["GPU", "Machine Learning", "Hardware", "Retro"]
 draft: false
 ---
 
-import GeForceChat from '@/components/blog/GeForceChat';
 import T, { GlossaryStyles } from '@/components/blog/Term';
 
 <GlossaryStyles />
@@ -26,13 +25,27 @@ So obviously I've made it run a language model.
 
 ![The GeForce2 MX on its carrier board, the Teensy at the front left, and behind it a monitor showing the card's video memory mid-answer: the model's working set, scanned out raw](./rig-hero.jpg)
 
-## Talk to it
+## Watch it answer
 
-This is a real connection to the card on my desk. Your question goes through a Cloudflare <T id="tunnel">tunnel</T> into a queue, and when it's your turn the model on the GeForce answers it token by token.
+For a week this was a real connection to the card on my desk. Your question went through a Cloudflare <T id="tunnel">tunnel</T> into a queue, and when it was your turn the model on the GeForce answered it token by token. The rig is offline now, so this is a recording of it running.
 
-The picture is the card's live video memory. It turns out you can point the framebuffer at whatever address in <T id="vram">VRAM</T> you want, so you're looking at the <T id="kv">KV cache</T> growing in real time. The VGA output gets converted to HDMI, and then captured using a cheap HDMI capture card by the serving PC.
+The picture is the card's video memory. It turns out you can point the framebuffer at whatever address in <T id="vram">VRAM</T> you want, so you're looking at the <T id="kv">KV cache</T> growing in real time. The VGA output gets converted to HDMI, and then captured using a cheap HDMI capture card by the serving PC.
 
-<GeForceChat client:visible />
+<figure style={{ margin: "2rem 0" }}>
+  <video
+    src="/media/geforce2-llm/raw.mp4"
+    poster="/media/geforce2-llm/raw-poster.jpg"
+    autoplay
+    muted
+    loop
+    playsinline
+    controls
+    preload="metadata"
+    aria-label="The GeForce2 MX's video memory as it answers questions: the model's working set, scanned out raw"
+    style={{ width: "100%", aspectRatio: "16 / 9", background: "#000", borderRadius: "10px" }}
+  />
+  <figcaption>The card's VGA output, recorded at 1080p and 30 fps. With the questions, the answers and a memory map alongside: [full screen](/geforce2llm).</figcaption>
+</figure>
 
 {/* TODO (video): once the YouTube stream exists, either pass youtube="VIDEO_ID" to the widget above (adds a
     "video (delayed)" toggle), or embed the channel's live stream on its own:
@@ -41,7 +54,7 @@ The picture is the card's live video memory. It turns out you can point the fram
   title="GeForce2 MX live" allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen></iframe>
 */}
 
-The model answering right now is a custom 28M-parameter Q&A model (more on it below), sampling at <T id="temperature">temperature</T> 0.7, at 3 to 5 tokens a second per answer. Expect confident nonsense. It knows 9 times 3 is 27 and that bees make honey, and it will also tell you that 7 plus 5 equals 22.
+The model answering is a custom 28M-parameter Q&A model (more on it below), sampling at <T id="temperature">temperature</T> 0.7, at 3 to 5 tokens a second per answer. Expect confident nonsense. It knows 9 times 3 is 27 and that bees make honey, and it will also tell you that 7 plus 5 equals 22.
 
 ## Why
 
@@ -179,7 +192,7 @@ The capture page has a memory-map overlay that outlines and labels every region 
 
 {/* TODO (video): 20-30 s screen recording of the memory view with the overlay, one or two tokens slowed down if possible. */}
 
-In the demo above, it isn't a GIF, it's the card's VGA output streamed live at 1080p and 30 fps. Cloudflare's terms don't love video over a tunnel, so it goes over WebRTC through Cloudflare Stream instead, which keeps it to well under a second behind the card. There's also a [full-screen version](/geforce2llm) with an overlay that steps through what each block of memory is doing.
+While the rig was up, the demo above was the card's VGA output streamed live at 1080p and 30 fps. Cloudflare's terms don't love video over a tunnel, so it went over WebRTC through Cloudflare Stream instead, which kept it to well under a second behind the card. There's also a [full-screen version](/geforce2llm) with an overlay that steps through what each block of memory is doing.
 
 ## Training our own
 
