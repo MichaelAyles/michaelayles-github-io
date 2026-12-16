@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from "react";
 
 // Replay of the live GeForce2 widget (GeForceChat.jsx) for after the rig went offline.
 //
-// A recording of the card's VGA output (raw.mp4) plays with the chat transcript beside it, in sync: the
+// A recording of the card's VGA output (replay.mp4) plays with the chat transcript beside it, in sync: the
 // recording was made together with the chat events (geforce2llm/interface/host/record_replay.py), and
-// raw-replay.json holds each event's time into the video: [t, "q" | "tok" | "end", text]. The transcript is
+// replay.json holds each event's time into the video: [t, "q" | "tok" | "end", text]. The transcript is
 // rebuilt from the video's current time, so pausing, seeking and looping all keep the text in step.
 
 const mono = "'JetBrains Mono', 'Fira Code', 'SF Mono', monospace";
@@ -34,7 +34,7 @@ export default function GeForceReplay({ height = 300 }) {
   const logRef = useRef(null);
 
   useEffect(() => {
-    fetch(BASE + "raw-replay.json")
+    fetch(BASE + "replay.json")
       .then((r) => r.json())
       .then((d) => setEvents(d.events))
       .catch(() => setEvents([]));
@@ -104,8 +104,8 @@ export default function GeForceReplay({ height = 300 }) {
         <div style={{ position: "relative", aspectRatio: "16 / 9", background: "#000" }}>
           <video
             ref={videoRef}
-            src={BASE + "raw.mp4"}
-            poster={BASE + "raw-poster.jpg"}
+            src={BASE + "replay.mp4"}
+            poster={BASE + "replay-poster.jpg"}
             autoPlay
             muted
             loop
