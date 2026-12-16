@@ -155,6 +155,9 @@ const personSchema = {
       }
     })();
   </script>
+  {import.meta.env.PROD && (
+    <script is:inline defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "76f5347e7b9f47429d7a7e4a451fc0a8"}'></script>
+  )}
 </body>
 </html>
 
