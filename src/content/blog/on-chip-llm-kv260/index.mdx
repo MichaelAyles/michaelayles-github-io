@@ -1,13 +1,13 @@
 ---
 title: "Taalas-Style On-Chip Weights on a $250 FPGA: a Language Model at 60k tok/s"
-description: "A 3.16M-parameter INT4 transformer running entirely in the on-chip memory of a Xilinx Kria KV260. Zero DRAM in the token loop, 59,965 tok/s on the fabric, bit-exact. Chat with it live."
+description: "A 3.16M-parameter INT4 transformer running entirely in the on-chip memory of a Xilinx Kria KV260. Zero DRAM in the token loop, 59,965 tok/s on the fabric, bit-exact. With a recording of it at full speed."
 date: 2026-08-10
 tags: ["FPGA", "Machine Learning", "Hardware", "AI"]
 featured: true
 draft: false
 ---
 
-import KevinChat from '@/components/blog/KevinChat';
+import KevinReplay from '@/components/blog/KevinReplay';
 import BandwidthWall from '@/components/blog/BandwidthWall';
 import SpeedLadder from '@/components/blog/SpeedLadder';
 import T, { GlossaryStyles } from '@/components/blog/Term';
@@ -22,13 +22,13 @@ The headline, bit-exact and measured on silicon: **59,965 tokens per second** on
 
 Taalas managed to bake Llama 3.1 8B into their chip, and have a usable chat. I had ~3 MB of memory to work with, which means the most powerful model we can fit is a <T id="tinystories">TinyStories</T>-class one: 3.16M parameters, ~1.5 MB at INT4. Initially, I wanted to shrink it further by <T id="lemmatise">lemmatising</T> the training corpus and making it sound like Kevin Malone, 'why use many word when few do trick', but since this didn't actually make the model any smaller, it just speeds it up by ~30%, I went back on myself and just allowed the hardware to flip-flop between both models.
 
-First, talk to it.
+First, watch it.
 
-## The live demo
+## The demo
 
-This widget is a real <T id="websocket">WebSocket</T> connection to the board. Your words go through a Cloudflare tunnel, to a serving box, to the Kria, into the fabric, and back. If the status dot is green, you are talking to a single FPGA in Wales. It's a story generator, not an assistant. It doesn't understand questions. Give it "once upon a time" and it finishes it.
+This widget used to be a real <T id="websocket">WebSocket</T> connection to the board. Your words went through a Cloudflare tunnel, to a serving box, to the Kria, into the fabric, and back. The board has other jobs now, so what plays here is a recording: one minute of a single FPGA in Wales answering story prompts back to back, replayed at the speed it happened. It's a story generator, not an assistant. It doesn't understand questions. Give it "once upon a time" and it finishes it.
 
-<KevinChat client:visible />
+<KevinReplay client:visible />
 
 I hope you didn't get your hopes up, there's only so much you can do with ~1.5 MB of weights.
 
@@ -100,6 +100,6 @@ I haven't investigated OSS synthesis and bitstream generators, but my workflow d
 
 ## The receipt
 
-**59,965.5 tok/s at 200 MHz, measured, N=16, bit-exact, three runs of three.** The deployed chat is the faithful build at 19,242 fabric tok/s by counted cycles, ~21,300 measured live under a 2,000-connection load test, live at [chat.mikeayles.com](https://chat.mikeayles.com) and right here. Same thesis as the startup AMD just bought, on AMD's own $250 board, reprogrammable in 25 seconds.
+**59,965.5 tok/s at 200 MHz, measured, N=16, bit-exact, three runs of three.** The deployed chat is the faithful build at 19,242 fabric tok/s by counted cycles, ~21,300 measured live under a 2,000-connection load test, replayed from a recording at [chat.mikeayles.com](https://chat.mikeayles.com) and right here. Same thesis as the startup AMD just bought, on AMD's own $250 board, reprogrammable in 25 seconds.
 
 The code is now public: [github.com/MichaelAyles/kev-gpt](https://github.com/MichaelAyles/kev-gpt), the Keviniser, the model, the RTL, and the serving stack, including the bit-exact gates you can run on your laptop without a board.
